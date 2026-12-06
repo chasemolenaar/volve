@@ -5,7 +5,7 @@ Logex - Base class for Logex objects
 And   - Composite predicate for an AND of any number of Logexes (internal/branch node)
 Or    - Composite predicate for an OR  of any number of Logexes (internal/branch node)
 Xor   - Composite predicate for an XOR of any number of Logexes (true when an odd number match)
-Not   - Atomic    predicate for unary  NOT expression (internal/branch node)
+Not   - Composite predicate for the NOT of one Logex (internal/branch node)
 
 Chains of the same junction are flattened, so `a & b & c` is one And with three
 parts. That keeps long chains from hitting Python's recursion limit.

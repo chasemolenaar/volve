@@ -1,6 +1,11 @@
-"""Nom object.
+"""Nom: the `_` placeholder that turns comparisons into Logex patterns.
 
-Anonymous logex 'function' declaration (similar to a lambda expression).
+    _ = Nom()
+    adult = (_ >= 18) & (_ < 65)   # a Logex, like lambda x: 18 <= x < 65
+    30 == adult                    # True
+
+Each comparison with `_` returns a NomPod, a Pod that also records its
+operator and operand.
 """
 
 import operator
@@ -20,9 +25,8 @@ class NomPod(Pod):
     It behaves like a Pod. The `op` and `operand` attributes let other code
     (FIRE, in #5) read the comparison instead of only being able to call it.
     A value that can't be compared (e.g. 'a' < 5), or a missing one such as
-    pandas' NA, does not match. Only these
-    built-in comparisons hide TypeError: errors in a hand-written Pod
-    closure still propagate.
+    pandas' NA, does not match. Only these built-in comparisons hide
+    TypeError: errors in a hand-written Pod closure still propagate.
     """
     def __init__(self, op: str, operand: object) -> None:
         if isinstance(operand, (Nom, Logex)):
