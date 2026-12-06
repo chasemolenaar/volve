@@ -97,3 +97,9 @@ def test_tuples_are_walked_like_lists():
     assert [*+Tree(data)] == [("t", 0), ("t", 1, 0), ("t", 1, 1)]
     assert [*-Tree(data)] == [1, 2, ()]
     assert MultiDimensional(data)[[*+Tree(data)]] == [*-Tree(data)]
+
+
+def test_tree_is_exported_from_volve():
+    import volve
+    assert volve.Tree is Tree and "Tree" in volve.__all__
+    assert [*-volve.Tree({"a": [1]})] == [1]

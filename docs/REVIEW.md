@@ -8,7 +8,7 @@ This page explains how the `dev` branch was evaluated and why the accompanying p
   - Reproduced each suspected problem with a small script before changing anything.
   - Re-ran the script after the fixes.
   - Wrote the pytest suite described below.
-- **Python:** the suite passes on 3.11, 3.12, 3.13 and 3.14 (run locally; there's no CI yet, see [CI](#6-add-ci-open)).
+- **Python:** the suite passes on 3.11, 3.12, 3.13 and 3.14 (run locally; CI is in #10, see [CI](#6-add-ci-separate-pr)).
 
 ## What volve does today
 
@@ -74,7 +74,7 @@ Here `wild[s]` counts the non-`None` items before `s`. The `−wild[pos]` term d
 
 Internally, a missing value is a private marker, distinct from a stored `None`, and filters never match it. It only turns into `missing` in the output.
 
-**tree_unpack.** `[*+tree]` lists every path from the root to a leaf, and `[*-tree]` lists the leaves in the same order. So `MultiDimensional(data)[[*+tree]] == [*-tree]`. Empty dicts and lists count as leaves, so the two lists are enough to rebuild the data.
+**tree_unpack.** `[*+tree]` lists every path from the root to a leaf, and `[*-tree]` lists the leaves in the same order. So `MultiDimensional(data)[[*+tree]] == [*-tree]`. `Tree` is exported from `volve`: `from volve import Tree`. Empty dicts and lists count as leaves, so the two lists are enough to rebuild the data.
 
 ## Design decisions in the pull request
 
@@ -105,7 +105,7 @@ These are judgment calls. Each is easy to revisit.
 | 3 | Make the wildcard matcher fast | **Done in this PR** |
 | 4 | Distinguish missing from `None`; settle strict vs. lenient keys; treat strings as leaves | **Mostly done**: strict vs. lenient is open |
 | 5 | Clean up `tree_unpack.py` | **Done in this PR** |
-| 6 | Add CI | Open |
+| 6 | Add CI | **Separate PR:** #10 |
 | 7 | Fix packaging | **Done in this PR** |
 | 8 | Move scratch files out of the package; remove `eval` | **Mostly done**: moved to `notebooks/`; `eval` is still in them |
 | 9 | Give `_` one meaning | Open |
@@ -135,7 +135,9 @@ See [Agex matching](#how-the-pieces-fit-together). Two tests guard it:
 - `[*tree]` explains to use `[*+tree]` or `[*-tree]`.
 - Importing the module no longer prints.
 
-### 6. Add CI (open)
+### 6. Add CI (separate PR)
+#10 adds this workflow, with current action versions and a Windows job. It is separate because it touches nothing else.
+
 GitHub Actions running pytest on every supported Python would catch version-specific bugs. This review couldn't do that: the forward-reference bug fixed in #4 only shows up on 3.11–3.13. A minimal `.github/workflows/tests.yml`:
 
 ```yaml
@@ -203,7 +205,7 @@ There is no network access, no file writes and no deserialization, so the attack
 
 ## Tests
 
-Run `python -m pytest` from the repository root. `pyproject.toml` sets `pythonpath = src`, so no install is needed. Result: **445 passed** on Python 3.11, 3.12, 3.13 and 3.14. `mypy src/volve` is clean.
+Run `python -m pytest` from the repository root. `pyproject.toml` sets `pythonpath = src`, so no install is needed. Result: **446 passed** on Python 3.11, 3.12, 3.13 and 3.14. `mypy src/volve` is clean.
 
 | File | Covers |
 |---|---|
@@ -217,7 +219,7 @@ Run `python -m pytest` from the repository root. `pyproject.toml` sets `pythonpa
 | `test_examples.py` | every file in `examples/` runs |
 
 **Not covered:**
-- CI ([#6](#6-add-ci-open)): the versions above were run by hand.
+- CI: the versions above were run by hand until #10 ([#6](#6-add-ci-separate-pr)) lands.
 - numpy and pandas inputs (not installed while reviewing).
 - The scratch files.
 
