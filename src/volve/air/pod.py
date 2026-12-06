@@ -3,8 +3,9 @@
 Pod - Atomic predicate expression (terminal/leaf node).
 """
 
-from .logex import Logex
 from collections.abc import Callable
+
+from .logex import Logex
 
 
 class Pod(Logex):

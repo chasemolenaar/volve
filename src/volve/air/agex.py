@@ -19,7 +19,8 @@ does not match `'ab'`. Match the characters with `Agex([...]) == list(word)`.
 from collections.abc import Mapping, Set
 from itertools import groupby
 
-from .._sequence import ATOMIC, is_sequence as _is_sequence
+from .._sequence import ATOMIC
+from .._sequence import is_sequence as _is_sequence
 from .oh import o
 
 

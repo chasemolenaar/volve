@@ -17,18 +17,18 @@ E['item', :, 'method', :, 'request', 'auth', _['value'] == 50]
 #%%
 G = MultiDimensional(grades)
 scores = G[:, 'score']
-      
+
 #%%
 X = MultiDimensional([
     [[1, 2, 3], [4, 5, 6], [7, 8, 9]],
     [[10, 11, 12], [13, 14, 15], [16, 17, 18]],
-    [[19, 20, 21], [22, 23, 24], [25, 26, 27]] 
+    [[19, 20, 21], [22, 23, 24], [25, 26, 27]]
 ])
 print(X[:, :, 2])
 J = MultiDimensional(space_services)
 # J['item',0:,'item',0,'request','method']
 # J['item',0:,'item',0,'request','method']
-# J['item',0:,'item',0,'request'] 
+# J['item',0:,'item',0,'request']
 # J['item',2:]
 J['item',0,'item',0:,['name',('event',0,'script','id'),('request','auth','basic',[0,1],'value')]]
 #%%
@@ -62,9 +62,9 @@ J['item', :, _['name'] == 'Authorization']
 # PROBLEM: We need to verify on an index
 # AND index further in the same line
 # J[
-#     'item', 
-#         :, 
-#             {_['name'] == 'Authorization': 
+#     'item',
+#         :,
+#             {_['name'] == 'Authorization':
 #                     _['item',
 #                         :,
 #                             [
@@ -81,7 +81,7 @@ J['item', :, {_['name'] == 'Authorization': _['item',:,['name',id,creds]]}]
 J = MultiDimensional(space_services)
 # J['item',0:,'item',0,'request','method']
 # J['item',0:,'item',0,'request','method']
-# J['item',0:,'item',0,'request'] 
+# J['item',0:,'item',0,'request']
 # J['item',2:]
 J['item',0,'item',0:,['name',('event',0,'script','id'),('request','auth','basic',[0,1],'value')]]
 J[('item',0)] == J['item',0]

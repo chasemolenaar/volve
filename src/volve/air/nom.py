@@ -5,8 +5,8 @@ Anonymous logex 'function' declaration (similar to a lambda expression).
 
 import operator
 
-from .pod import Pod
 from .logex import Logex
+from .pod import Pod
 
 _OPERATORS = {
     "<": operator.lt, ">": operator.gt, "<=": operator.le,
