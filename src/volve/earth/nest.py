@@ -1,15 +1,26 @@
-#%%
-# Create a lambda object called with underscore _
-# Used for creating small anonymous functions
-# And shortening pandas code in self-referential situations
-# EXAMPLES
-# df[df['sex'] == 'M' & df['age'] > 30] becomes
-# df[_['sex'] == 'M' & _['age'] > 30]
-# Let's imagine we have a JSON object resembling
-# the ones in test/data/trees.py (examples are in examples/nest.py)
-#%%
+"""Nested (tree/JSON) indexing: Indexer, IndexPath, MultiDimensional.
+
+Create a lambda object called with underscore _
+Used for creating small anonymous functions
+And shortening pandas code in self-referential situations
+EXAMPLES
+df[df['sex'] == 'M' & df['age'] > 30] becomes
+df[_['sex'] == 'M' & _['age'] > 30]
+Let's imagine we have a JSON object resembling
+the ones in test/data/trees.py (examples are in examples/nest.py)
+
+    J = MultiDimensional(data)
+    J['item', 0, 'name']                 # path; a missing key/index gives None (or `missing=`)
+    J['item', 0, 'name', 0]              # strings are leaves: indexing into one is missing
+    J['item', :, 'name']                 # slice fans out (on a dict: over its values)
+    J['item', :, ['name', ('a', 'b')]]   # list = parallel picks
+    J['item', _['score'] >= 50, 'name']  # filter: on a list keeps matching elements
+"""
+
 # TODO: Make _ be a universal lambda instance
 # lambda x: x + 2 <=> _ + 2 <=> {_: _+2}
+
+
 class Indexer:
     # Turns indices into a tuple (if not already)
     # X[0] => X[(0,)]
@@ -17,113 +28,147 @@ class Indexer:
         if not isinstance(path, tuple):
             path = (path,)
         return IndexPath(path)
+
+
 class IndexPath:
+    """A path into nested data, optionally with a condition on the value found there.
+
+    Comparisons build a filter: `_['age'] >= 18`. Use `.contains(item)` for
+    membership, because Python coerces the result of `in` to a bool.
+    """
     # Defining __eq__ removes the default hash, and the examples use paths as dict keys
     __hash__ = object.__hash__
 
-    def __init__(self, path, condition=None):
+    def __init__(self, path, condition=None, desc=None):
         self.path = path
         self.condition = condition
-    def __eq__(self, other):
+        self._desc = desc
+
+    def _where(self, condition, desc):
+        return IndexPath(self.path, condition=condition, desc=desc)
+
+    def __eq__(self, other):  # type: ignore[override]
         # Return a new IndexPath with a condition
-        return IndexPath(self.path, condition=lambda x: x == other)
-    
-    def __ne__(self, other):
-        return IndexPath(self.path, condition=lambda x: x != other)
-    
+        return self._where(lambda x: x == other, f"== {other!r}")
+
+    def __ne__(self, other):  # type: ignore[override]
+        return self._where(lambda x: x != other, f"!= {other!r}")
+
     def __lt__(self, other):
-        return IndexPath(self.path, condition=lambda x: x < other)
-    
-    def __contains__(self, item):
-        return IndexPath(self.path, condition=lambda x: item in x)
+        return self._where(lambda x: x < other, f"< {other!r}")
+
+    def __le__(self, other):
+        return self._where(lambda x: x <= other, f"<= {other!r}")
+
+    def __gt__(self, other):
+        return self._where(lambda x: x > other, f"> {other!r}")
+
+    def __ge__(self, other):
+        return self._where(lambda x: x >= other, f">= {other!r}")
+
+    def contains(self, item):
+        return self._where(lambda x: item in x, f"contains {item!r}")
+
+    def __bool__(self):
+        raise TypeError(
+            f"The truth value of {self!r} is ambiguous; use it inside "
+            "MultiDimensional indexing, e.g. J[:, _['age'] >= 18]. "
+            "For membership use _[...].contains(item), not `in`."
+        )
+
+    def __repr__(self):
+        path = ", ".join(repr(p) for p in self.path)
+        return f"_[{path}]" + (f" {self._desc}" if self._desc else "")
+
+
+
 _ = Indexer()
-_['event', 0, 'script', 'id']  # Returns an IndexPath Object
-_['request', 'auth', 'basic', :, 'value']  # Supports Slices
-#%%
+
+_SKIP = object()     # marks an element removed by a filter
+_MISSING = object()  # marks a key/index that isn't there (distinct from a stored None)
+_LEAF_TYPES = (str, bytes, bytearray)  # indexable, but treated as single values
+
+
 class MultiDimensional:
-    def __init__(self, data):
+    """Index nested lists/dicts with paths, slices, parallel picks and filters.
+
+    `missing` is what a missing key/index turns into in results (default None).
+    Pass a sentinel to tell missing values apart from stored Nones. Filters
+    never match a missing value, so `_['score'] != 50` skips rows with no score.
+    """
+    def __init__(self, data, missing=None):
         self.data = data
+        self.missing = missing
+
     def __getitem__(self, indices):
         if not isinstance(indices, tuple):
             indices = (indices,)
-        return self._recursive_getitem(self.data, indices)
-    def _recursive_getitem(self, data, indices):
-        if not indices:
-            return data
-        head, *tail = indices
-        # Handle Slicing
-        if isinstance(head, slice):
-            # A dict is sliced over its values, in insertion order
-            items = list(data.values()) if isinstance(data, dict) else data
-            return [self._recursive_getitem(item, tuple(tail)) for item in items[head]]
-        
-        # Handle list of keys/indices (parallel indexing)
-        elif isinstance(head, list):
-            results = []
-            for h in head:
-                # Tuple Deep Indexing Path
-                if isinstance(h, tuple):
-                    try:
-                        results.append(self._recursive_getitem(data, h + tuple(tail)))
-                    except Exception:
-                        results.append(None)
-                        
-                # Indexer Deep Indexing Path
-                elif isinstance(h, IndexPath):
-                    try:
-                        sub_result = self._recursive_getitem(data, h.path)
-                        results.append(self._recursive_getitem(sub_result, tuple(tail)))
-                    except Exception:
-                        results.append(None)
-                # Regular Parallel Indexing Path
-                else:
-                    try:
-                        if isinstance(data, dict) and h in data:
-                            results.append(self._recursive_getitem(data[h], tuple(tail)))
-                        elif isinstance(data, list) and isinstance(h, int) and h < len(data):
-                            results.append(self._recursive_getitem(data[h], tuple(tail)))
-                        else:
-                            results.append(None)
-                    except Exception:
-                        results.append(None)
-            return results
-        
-        elif isinstance(head, IndexPath):
-            try:
-                sub_result = self._recursive_getitem(data, head.path)
-                return self._recursive_getitem(sub_result, tuple(tail))
-            except Exception:
-                return None
-        # Handle single index
-        else:
-            try:
+        return self._out(self._get(self.data, indices))
+
+    def _out(self, result):
+        return self.missing if result is _MISSING or result is _SKIP else result
+
+    def _get(self, data, indices):
+        # Plain keys are walked in a loop (no recursion), so deep paths are fine.
+        # Slices, picks and filters recurse once per operator, not per level.
+        for i, head in enumerate(indices):
+            if data is _MISSING or data is _SKIP:
+                return data
+            rest = indices[i + 1:]
+
+            # Slice: fan out over list items (a dict is sliced over its values, in insertion order)
+            if isinstance(head, slice):
                 if isinstance(data, dict):
-                    return self._recursive_getitem(data.get(head, None), tuple(tail))
-                elif isinstance(data, list):
-                    return self._recursive_getitem(data[head], tuple(tail))
+                    items = list(data.values())
+                elif isinstance(data, (list, tuple)):
+                    items = data
                 else:
-                    return None
-            except Exception:
-                return None
-    def _evaluate_index(self, data, head, tail):
-        try:
+                    return _MISSING
+                return self._map(items[head], rest)
+
+            # List of keys/indices: parallel picks; a tuple is a deep path
+            if isinstance(head, list):
+                return [self._out(self._get(data, (h if isinstance(h, tuple) else (h,)) + rest))
+                        for h in head]
+
             if isinstance(head, IndexPath):
-                # Evaluate the path 1st
-                sub_data = self._recursive_getitem(data, head.path)
-                if head.condition:
-                    if isinstance(sub_data, list):
-                        if not any(head.condition(item) for item in sub_data):
-                            return []  # Instead of None
-                    elif not head.condition(sub_data):
-                        return None
-                return self._recursive_getitem(data, tuple(tail))
-            elif isinstance(data, dict):
-                return self._recursive_getitem(data.get(head, None), tuple(tail))
-            elif isinstance(data, list):
-                return self._recursive_getitem(data[head], tuple(tail))
-            else:
-                return None
-        except Exception:
-            return None
+                # Plain IndexPath: deep index along its path
+                if head.condition is None:
+                    data = self._get(data, head.path)
+                    continue
+                # Filter on a list: keep matching elements
+                if isinstance(data, (list, tuple)):
+                    return self._map([x for x in data if self._matches(x, head)], rest)
+                # Filter on a single value: keep it or drop it
+                if not self._matches(data, head):
+                    return _SKIP
+                continue
+
+            # Single key or index
+            data = self._lookup(data, head)
+        return data
+
+    @staticmethod
+    def _lookup(data, key):
+        if isinstance(data, _LEAF_TYPES):
+            return _MISSING
+        try:
+            return data[key]
+        except (KeyError, IndexError, TypeError):
+            return _MISSING
+
+    def _map(self, items, rest):
+        results = (self._get(item, rest) for item in items)
+        return [self._out(r) for r in results if r is not _SKIP]
+
+    def _matches(self, data, index_path):
+        value = self._get(data, index_path.path)
+        if value is _MISSING or value is _SKIP:
+            return False
+        try:
+            return bool(index_path.condition(value))
+        except (KeyError, IndexError, TypeError):
+            return False
+
 # Consider creating variable width repeated underscores (of _{3,} length)
 # Which create try-except blocks or something like that
