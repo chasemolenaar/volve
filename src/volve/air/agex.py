@@ -18,7 +18,8 @@ does not match `'ab'`. Match the characters with `Agex([...]) == list(word)`.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Set
+from array import array
+from collections.abc import Callable, Iterable, Mapping, Set
 from itertools import groupby
 from typing import Any
 
@@ -27,12 +28,27 @@ from .._sequence import is_sequence as _is_sequence
 from .oh import o
 
 
-def _match_item(pattern: object, item: object) -> bool:
-    """One pattern element against one item; sequence patterns match recursively,
-    so a nested list pattern can match a nested numpy array (and vice versa)."""
+def _not_none(item: object) -> bool:
+    return item is not None  # what `o == item` (and `...` for each item) means
+
+
+def _matcher(pattern: object) -> Callable[[object], bool]:
+    """A test for one pattern element against one item, built once per match.
+
+    Sequence patterns match recursively, so a nested list pattern can match a
+    nested numpy array (and vice versa)."""
+    if pattern is o:
+        return _not_none
     if _is_sequence(pattern):
-        return _is_sequence(item) and bool(Agex(pattern) == item)
-    return bool(pattern == item)
+        sub = Agex(pattern)
+
+        def match_sequence(item: object) -> bool:
+            return _is_sequence(item) and bool(sub == item)
+        return match_sequence
+
+    def match_value(item: object) -> bool:
+        return bool(pattern == item)
+    return match_value
 
 
 class Agex:
@@ -77,14 +93,15 @@ class Agex:
         if len(self.obj) != len(items):
             return AgexResult([False] * len(items), fits=False)
 
-        return AgexResult([_match_item(p, item) for p, item in zip(self.obj, items)])
+        return AgexResult([_matcher(p)(item) for p, item in zip(self.obj, items)])
 
     def __ne__(self, other: object) -> AgexResult:  # type: ignore[override]
         return ~self.__eq__(other)
 
     def _match_wild(self, other: list[Any]) -> AgexResult:
-        # [1, ..., 4, ..., 7] -> head [1], middle [[4]], tail [7]
-        pieces = [list(g) for is_ellipsis, g in groupby(self.obj, lambda ob: ob is ...) if not is_ellipsis]
+        # [1, ..., 4, ..., 7] -> head [1], middle [[4]], tail [7], each element as a matcher
+        pieces = [[_matcher(p) for p in g] for is_ellipsis, g in groupby(self.obj, lambda ob: ob is ...)
+                  if not is_ellipsis]
         if self.obj[0] is ...:
             pieces.insert(0, [])
         if self.obj[-1] is ...:
@@ -101,7 +118,7 @@ class Agex:
         # wild[i] = number of items in other[:i] that `...` would match (non-None)
         wild = [0]
         for item in other:
-            wild.append(wild[-1] + (o == item))
+            wild.append(wild[-1] + (item is not None))
 
         # rest[i] = space that middle[i:] still needs
         rest = [0] * (k + 1)
@@ -117,33 +134,40 @@ class Agex:
         for pos in range(lo, hi + 1):
             next_best[pos] = wild[hi] - wild[pos]  # everything left goes to `...`
 
-        # choice[i][pos] = start chosen for middle[i] when free from pos
-        choice: list[list[int | None]] = [[] for _ in range(k)]
+        # choice[i][pos] = start chosen for middle[i] when free from pos (-1: unreachable).
+        # This table is the one part that grows with len(middle) * len(other), so it is
+        # stored as compact 4-byte ints rather than a list of Python objects.
+        choice: list[array[int]] = []
         for i in range(k - 1, -1, -1):
             piece, m = middle[i], len(middle[i])
             best: list[float] = [neg] * (hi + 1)
-            pick: list[int | None] = [None] * (hi + 1)
-            top, top_s = neg, None
+            pick = array("i", [-1]) * (hi + 1)
+            top, top_s = neg, -1
+            first = piece[0]
             for s in range(hi - rest[i], lo - 1, -1):
-                score = sum(_match_item(p, other[s + j]) for j, p in enumerate(piece))
+                score: int = first(other[s])
+                if m > 1:
+                    score += sum(f(other[s + j]) for j, f in enumerate(piece) if j)
                 value = wild[s] + score + next_best[s + m]
                 if value >= top:  # >= while scanning leftwards keeps the leftmost start on ties
                     top, top_s = value, s
                 best[s], pick[s] = top - wild[s], top_s
-            next_best, choice[i] = best, pick
+            next_best = best
+            choice.append(pick)
+        choice.reverse()
 
         # Rebuild the result from the chosen placements
-        result = [o == item for item in other]  # default: covered by `...`
-        for j, p in enumerate(head):
-            result[j] = _match_item(p, other[j])
-        for j, p in enumerate(tail):
-            result[hi + j] = _match_item(p, other[hi + j])
+        result = [item is not None for item in other]  # default: covered by `...`
+        for j, f in enumerate(head):
+            result[j] = f(other[j])
+        for j, f in enumerate(tail):
+            result[hi + j] = f(other[hi + j])
         pos = lo
         for i in range(k):
             start = choice[i][pos]
-            assert start is not None  # every reachable pos was given a start above
-            for j, p in enumerate(middle[i]):
-                result[start + j] = _match_item(p, other[start + j])
+            assert start >= 0  # every reachable pos was given a start above
+            for j, f in enumerate(middle[i]):
+                result[start + j] = f(other[start + j])
             pos = start + len(middle[i])
 
         return AgexResult(result)
