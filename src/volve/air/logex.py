@@ -2,10 +2,13 @@
 
 Logex is the base class for a tree structure of nodes similar to an AST:
 Logex - Base class for Logex objects
-And   - Composite predicate for binary AND expression (internal/branch node)
-Or    - Composite predicate for binary OR  expression (internal/branch node)
-Xor   - Composite predicate for binary XOR expression (internal/branch node)
+And   - Composite predicate for an AND of any number of Logexes (internal/branch node)
+Or    - Composite predicate for an OR  of any number of Logexes (internal/branch node)
+Xor   - Composite predicate for an XOR of any number of Logexes (true when an odd number match)
 Not   - Atomic    predicate for unary  NOT expression (internal/branch node)
+
+Chains of the same junction are flattened, so `a & b & c` is one And with three
+parts. That keeps long chains from hitting Python's recursion limit.
 """
 
 # Postpone annotation evaluation: methods inside `Logex` annotate with `Logex`,
@@ -51,62 +54,61 @@ class Logex(ABC):
             return NotImplemented
         return not self(other)
 
+    # Junctions only combine Logexes. Returning NotImplemented for anything else
+    # makes `(_ > 1) & 5` fail right away with "unsupported operand type(s)".
     def __and__(self, other: Logex) -> Logex:
-        return And(self, other)
+        return And(self, other) if isinstance(other, Logex) else NotImplemented
 
     def __or__(self, other: Logex) -> Logex:
-        return Or(self, other)
+        return Or(self, other) if isinstance(other, Logex) else NotImplemented
 
     def __xor__(self, other: Logex) -> Logex:
-        return Xor(self, other)
+        return Xor(self, other) if isinstance(other, Logex) else NotImplemented
 
     def __invert__(self) -> Logex:
         return Not(self)
 
 
-class And(Logex):
-    """Binary AND pairing of Logex objects."""
-    def __init__(self, left: Logex, right: Logex) -> None:
-        self._left, self._right = left, right
+class _Junction(Logex):
+    """Shared base for And/Or/Xor: holds a flat tuple of parts."""
+    _symbol = ""
 
-    def __call__(self, value: object) -> bool:
-        return self._left(value) and self._right(value)
-
-    def __repr__(self) -> str:
-        return f"({self._left!r} & {self._right!r})"
-
-    def copy(self) -> Logex:
-        return And(self._left, self._right)
-
-
-class Or(Logex):
-    """Binary OR pairing of Logex objects."""
-    def __init__(self, left: Logex, right: Logex) -> None:
-        self._left, self._right = left, right
-
-    def __call__(self, value: object) -> bool:
-        return self._left(value) or self._right(value)
+    def __init__(self, *parts: Logex) -> None:
+        flat: list[Logex] = []
+        for part in parts:
+            # Flatten only the same junction type: (a & b) & c -> And(a, b, c)
+            flat.extend(part._parts if type(part) is type(self) else (part,))  # type: ignore[attr-defined]
+        self._parts = tuple(flat)
 
     def __repr__(self) -> str:
-        return f"({self._left!r} | {self._right!r})"
+        return "(" + f" {self._symbol} ".join(repr(p) for p in self._parts) + ")"
 
     def copy(self) -> Logex:
-        return Or(self._left, self._right)
+        return type(self)(*self._parts)
 
 
-class Xor(Logex):
-    """Binary XOR pairing of Logex objects."""
-    def __init__(self, left: Logex, right: Logex) -> None:
-        self._left, self._right = left, right
+class And(_Junction):
+    """AND of Logex objects."""
+    _symbol = "&"
 
     def __call__(self, value: object) -> bool:
-        return self._left(value) != self._right(value)
+        return all(part(value) for part in self._parts)
 
-    def __repr__(self) -> str:
-        return f"({self._left!r} ^ {self._right!r})"
 
-    def copy(self) -> Logex:
-        return Xor(self._left, self._right)
+class Or(_Junction):
+    """OR of Logex objects."""
+    _symbol = "|"
+
+    def __call__(self, value: object) -> bool:
+        return any(part(value) for part in self._parts)
+
+
+class Xor(_Junction):
+    """XOR of Logex objects: true when an odd number of parts match."""
+    _symbol = "^"
+
+    def __call__(self, value: object) -> bool:
+        return sum(bool(part(value)) for part in self._parts) % 2 == 1
 
 
 class Not(Logex):

@@ -10,7 +10,8 @@ Let's imagine we have a JSON object resembling
 the ones in test/data/trees.py (examples are in examples/nest.py)
 
     J = MultiDimensional(data)
-    J['item', 0, 'name']                 # path; a missing key/index gives None
+    J['item', 0, 'name']                 # path; a missing key/index gives None (or `missing=`)
+    J['item', 0, 'name', 0]              # strings are leaves: indexing into one is missing
     J['item', :, 'name']                 # slice fans out (on a dict: over its values)
     J['item', :, ['name', ('a', 'b')]]   # list = parallel picks
     J['item', _['score'] >= 50, 'name']  # filter: on a list keeps matching elements
@@ -80,74 +81,93 @@ class IndexPath:
         return f"_[{path}]" + (f" {self._desc}" if self._desc else "")
 
 
+
 _ = Indexer()
 
-_SKIP = object()  # marks an element removed by a filter
-_LOOKUP_ERRORS = (KeyError, IndexError, TypeError)
+_SKIP = object()     # marks an element removed by a filter
+_MISSING = object()  # marks a key/index that isn't there (distinct from a stored None)
+_LEAF_TYPES = (str, bytes, bytearray)  # indexable, but treated as single values
 
 
 class MultiDimensional:
-    def __init__(self, data):
+    """Index nested lists/dicts with paths, slices, parallel picks and filters.
+
+    `missing` is what a missing key/index turns into in results (default None).
+    Pass a sentinel to tell missing values apart from stored Nones. Filters
+    never match a missing value, so `_['score'] != 50` skips rows with no score.
+    """
+    def __init__(self, data, missing=None):
         self.data = data
+        self.missing = missing
 
     def __getitem__(self, indices):
         if not isinstance(indices, tuple):
             indices = (indices,)
-        result = self._get(self.data, indices)
-        return None if result is _SKIP else result
+        return self._out(self._get(self.data, indices))
+
+    def _out(self, result):
+        return self.missing if result is _MISSING or result is _SKIP else result
 
     def _get(self, data, indices):
-        if not indices:
-            return data
-        head, tail = indices[0], indices[1:]
+        # Plain keys are walked in a loop (no recursion), so deep paths are fine.
+        # Slices, picks and filters recurse once per operator, not per level.
+        for i, head in enumerate(indices):
+            if data is _MISSING or data is _SKIP:
+                return data
+            rest = indices[i + 1:]
 
-        # Slice: fan out over list items (a dict is sliced over its values, in insertion order)
-        if isinstance(head, slice):
-            items = list(data.values()) if isinstance(data, dict) else data
-            try:
-                items = items[head]
-            except _LOOKUP_ERRORS:
-                return None
-            return self._map(items, tail)
+            # Slice: fan out over list items (a dict is sliced over its values, in insertion order)
+            if isinstance(head, slice):
+                if isinstance(data, dict):
+                    items = list(data.values())
+                elif isinstance(data, (list, tuple)):
+                    items = data
+                else:
+                    return _MISSING
+                return self._map(items[head], rest)
 
-        # List of keys/indices: parallel picks; a tuple is a deep path
-        if isinstance(head, list):
-            return [self._pick(data, h, tail) for h in head]
+            # List of keys/indices: parallel picks; a tuple is a deep path
+            if isinstance(head, list):
+                return [self._out(self._get(data, (h if isinstance(h, tuple) else (h,)) + rest))
+                        for h in head]
 
-        if isinstance(head, IndexPath):
-            # Plain IndexPath: deep index along its path
-            if head.condition is None:
-                sub = self._get(data, head.path)
-                return None if sub is None or sub is _SKIP else self._get(sub, tail)
-            # Filter on a list: keep matching elements
-            if isinstance(data, list):
-                return self._map([x for x in data if self._matches(x, head)], tail)
-            # Filter on a single value: keep it or drop it
-            return self._get(data, tail) if self._matches(data, head) else _SKIP
+            if isinstance(head, IndexPath):
+                # Plain IndexPath: deep index along its path
+                if head.condition is None:
+                    data = self._get(data, head.path)
+                    continue
+                # Filter on a list: keep matching elements
+                if isinstance(data, (list, tuple)):
+                    return self._map([x for x in data if self._matches(x, head)], rest)
+                # Filter on a single value: keep it or drop it
+                if not self._matches(data, head):
+                    return _SKIP
+                continue
 
-        # Single key or index; a missing one gives None
+            # Single key or index
+            data = self._lookup(data, head)
+        return data
+
+    @staticmethod
+    def _lookup(data, key):
+        if isinstance(data, _LEAF_TYPES):
+            return _MISSING
         try:
-            sub = data[head]
-        except _LOOKUP_ERRORS:
-            return None
-        return self._get(sub, tail)
+            return data[key]
+        except (KeyError, IndexError, TypeError):
+            return _MISSING
 
-    def _map(self, items, tail):
-        results = (self._get(item, tail) for item in items)
-        return [r for r in results if r is not _SKIP]
-
-    def _pick(self, data, h, tail):
-        path = h + tail if isinstance(h, tuple) else (h,) + tail
-        result = self._get(data, path)
-        return None if result is _SKIP else result
+    def _map(self, items, rest):
+        results = (self._get(item, rest) for item in items)
+        return [self._out(r) for r in results if r is not _SKIP]
 
     def _matches(self, data, index_path):
         value = self._get(data, index_path.path)
-        if value is _SKIP:
+        if value is _MISSING or value is _SKIP:
             return False
         try:
             return bool(index_path.condition(value))
-        except _LOOKUP_ERRORS:
+        except (KeyError, IndexError, TypeError):
             return False
 
 # Consider creating variable width repeated underscores (of _{3,} length)

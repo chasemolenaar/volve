@@ -78,3 +78,47 @@ def test_copy_is_independent_and_equivalent():
     clone = pattern.copy()
     assert clone is not pattern
     assert [v == clone for v in range(-1, 5)] == [v == pattern for v in range(-1, 5)]
+
+
+@pytest.mark.parametrize("operand", [5, True, "x", None, [1]])
+def test_non_logex_operand_raises_when_built(operand):
+    with pytest.raises(TypeError, match="unsupported operand"):
+        (_ > 1) & operand
+    with pytest.raises(TypeError, match="unsupported operand"):
+        operand | (_ > 1)
+    with pytest.raises(TypeError, match="unsupported operand"):
+        (_ > 1) ^ operand
+
+
+def test_chains_are_flattened():
+    chain = (_ > 0) & (_ < 10) & (_ != 5)
+    assert repr(chain) == "((_ > 0) & (_ < 10) & (_ != 5))"
+    mixed = ((_ < 0) | (_ > 10)) & (_ != 20)
+    assert repr(mixed) == "(((_ < 0) | (_ > 10)) & (_ != 20))"
+
+
+def test_long_chains_do_not_hit_recursion_limit():
+    import functools
+
+    every = functools.reduce(lambda a, b: a & b, [(_ > -i) for i in range(5000)])
+    some = functools.reduce(lambda a, b: a | b, [(_ == i) for i in range(5000)])
+    assert 1 == every and not (-1 == every)
+    assert 4999 == some and not (5000 == some)
+    assert repr(every).count("&") == 4999
+
+
+@pytest.mark.parametrize("value, expected", [(0, False), (1, True), (2, False), (3, True)])
+def test_xor_is_parity(value, expected):
+    # a ^ b ^ c is true when an odd number of parts match
+    pattern = (_ >= 1) ^ (_ >= 2) ^ (_ >= 3)
+    assert (value == pattern) is expected
+
+
+def test_errors_in_custom_pod_closures_stay_visible():
+    from volve import Pod
+
+    broken = Pod(lambda v: v + "x", "broken")
+    with pytest.raises(TypeError):
+        1 == broken
+    # Built-in comparisons still treat incomparable values as no match
+    assert not ("a" == (_ < 5))
