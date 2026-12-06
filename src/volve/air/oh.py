@@ -1,6 +1,9 @@
 
 
 class Oh:
+    # Defining __eq__ removes the default hash
+    __hash__ = object.__hash__
+
     def __init__(self):
         pass
 
@@ -8,6 +11,9 @@ class Oh:
         if other is not None:
             return True
         return False
+
+    def __ne__(self, other):
+        return other is None
 
     def __getitem__(self, items):
         return NotImplemented
@@ -20,4 +26,3 @@ class Oh:
 
 # Initialize Oh class instance as `o`
 o = Oh()
-

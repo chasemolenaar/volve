@@ -4,7 +4,7 @@ Pod - Atomic predicate expression (terminal/leaf node).
 """
 
 from .logex import Logex
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 
 
 class Pod(Logex):
@@ -22,7 +22,11 @@ class Pod(Logex):
         self._desc = desc
 
     def __call__(self, value: object) -> bool:
-        return self._clo(value)
+        # A value that cannot be compared (e.g. 'a' < 5) does not match
+        try:
+            return bool(self._clo(value))
+        except TypeError:
+            return False
 
     def __repr__(self) -> str:
         return f"({self._desc})"

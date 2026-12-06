@@ -23,6 +23,10 @@ license-files = ["LICEN[CS]E*"]
 Homepage = "https://github.com/chasemolenaar/volve/"
 Issues = "https://github.com/chasemolenaar/volve/issues"
 
+[project.optional-dependencies]
+test = ["pytest"]
+
 [tool.pytest.ini_options]
+testpaths = ["test"]
 pythonpath = ["src"]
 

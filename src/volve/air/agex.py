@@ -4,7 +4,14 @@ from itertools import groupby
 from .oh import Oh, o
 
 
+def _is_sequence(obj) -> bool:
+    return hasattr(obj, "__len__") and hasattr(obj, "__getitem__") and not isinstance(obj, dict)
+
+
 class Agex:
+    """Array pattern. `Agex(pattern) == items` returns an Agex of bools, one
+    per item (call it to get a plain list), or False when items cannot fit
+    the pattern's shape. `o` matches one non-None item; `...` matches a run."""
     def __init__(self, obj):
         self.obj = obj
 
@@ -17,22 +24,28 @@ class Agex:
         if isinstance(other, Agex):
             return self.obj == other.obj
 
-        elif isinstance(other, Oh):
+        if isinstance(other, Oh):
             return self.obj is not None
 
-        elif any(ob is o for ob in self.obj):
-            return Agex([ob1 == ob2 for ob1, ob2 in zip(self.obj, other)])
-
-        elif any(ob is ... for ob in self.obj):
-            return self._match_wild(other)
-
-        elif len(self.obj) != len(other):
-            raise ValueError("Lists must have the same length")
-
-        else:
+        if not _is_sequence(other):
             return NotImplemented
 
-        return [ob == item for ob, item in zip(self.obj, other)]
+        # Variable-length wildcards first, so a pattern mixing `o` and `...` works
+        if any(ob is ... for ob in self.obj):
+            return self._match_wild(other)
+
+        if len(self.obj) != len(other):
+            return False
+
+        return Agex([bool(ob == item) for ob, item in zip(self.obj, other)])
+
+    def __ne__(self, other):
+        result = self.__eq__(other)
+        if result is NotImplemented:
+            return result
+        if isinstance(result, Agex):
+            return Agex([not r for r in result.obj])
+        return not result
 
     def _match_wild(self, other):
         # [1, ..., 4, ..., 7] -> [[1], [4], [7]]
@@ -46,7 +59,7 @@ class Agex:
         n = len(other)
         needed = sum(map(len, pieces))
         if needed > n:
-            raise ValueError(f"Pattern needs at least {needed} items, got {n}")
+            return False  # too few items to fit the fixed parts of the pattern
 
         lo, hi = len(head), n - len(tail)  # the region the middle pieces and *o's share
         k = len(middle)
@@ -84,14 +97,14 @@ class Agex:
         # Rebuild the result from the chosen placements
         result = [o == item for item in other]  # default: covered by *o
         for j, p in enumerate(head):
-            result[j] = p == other[j]
+            result[j] = bool(p == other[j])
         for j, p in enumerate(tail):
-            result[hi + j] = p == other[hi + j]
+            result[hi + j] = bool(p == other[hi + j])
         pos = lo
         for i in range(k):
             s = choice[i][pos]
             for j, p in enumerate(middle[i]):
-                result[s + j] = p == other[s + j] #type:ignore
+                result[s + j] = bool(p == other[s + j])  # type: ignore
             pos = s + len(middle[i]) #type:ignore
 
         return Agex(result)
