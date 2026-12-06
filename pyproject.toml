@@ -7,7 +7,7 @@ dependencies = [
 ]
 authors = [
   { name="Chase Molenaar", email="chasemolenaar@gmail.com" },
-  { name="Ryan Rashidian", email="ryanrashidian@gmail.com" }
+  { name="Ryan Rashidian", email="ryanrashidian@protonmail.com" }
 ]
 description = "A comprehensive query library in Python combining techniques from SQL, Pandas, Datalog, Cypher, JSMESPath, Egison, APL, and a sprinkling of experimental research."
 readme = "README.md"
