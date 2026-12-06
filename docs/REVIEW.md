@@ -8,7 +8,7 @@ This page explains how the `dev` branch was evaluated and why the accompanying p
   - Reproduced each suspected problem with a small script before changing anything.
   - Re-ran the script after the fixes.
   - Wrote the pytest suite described below.
-- **Python:** 3.14 only. Nothing was run on 3.11–3.13 (see [CI](#6-add-ci-open)).
+- **Python:** the suite passes on 3.11, 3.12, 3.13 and 3.14 (run locally; there's no CI yet, see [CI](#6-add-ci-open)).
 
 ## What volve does today
 
@@ -84,11 +84,15 @@ These are judgment calls. Each is easy to revisit.
 |---|---|
 | `Agex == …` always returns an `AgexResult`, a subclass of `Agex` | Keeps your design ("comparison returns Agex", call it for a list) while making `if pattern == items:` and `items in [pattern]` work. A shape mismatch gives all-`False` with `result.fits == False` instead of a bare `False`, so the type is always the same. |
 | `bool(AgexResult)` = fits and every item matched | Matches how people read `if pattern == data:`. |
-| `pattern != items` negates item by item | Mirrors `==` (numpy-style). As a bool it means "every item mismatched", not "not a full match". For that, use `not (pattern == items)`. |
+| `pattern != items` negates item by item, and as a bool means "not a full match" | The item list mirrors `==` (numpy-style), and `if pattern != items:` is always `not (pattern == items)`, as Python readers expect. |
 | `&` / `|` / `^` return `NotImplemented` for non-`Logex` operands | `(_ > 1) & 5` fails when it's written, not later when it's tested. Returning `NotImplemented` (not raising) leaves room for future types to define `__rand__`. |
 | Only `Nom`'s built-in comparisons treat incomparable values as "no match" | `'a' == (_ < 5)` is `False`, but an error inside a hand-written `Pod` closure still surfaces. |
 | Missing keys stay lenient (`None`) | `examples/nest.py` relies on it, and your tests run that file. `MultiDimensional(data, missing=sentinel)` lets you tell missing apart from a stored `None`. See [open questions](#open-questions). |
-| Strings are leaves | Indexing into `'Alpha'` returning `'A'` was never intended in the docs, and it made `:` fan out over characters. |
+| Strings are leaves, in `MultiDimensional` and in `Agex` | Indexing into `'Alpha'` returning `'A'` was never intended in the docs, and it made `:` fan out over characters. `Agex` treats strings the same way at every level; match characters with `Agex(...) == list(word)`. |
+| Anything that isn't a sequence never fits an `Agex` | `Agex([1]) == 5` (or a dict, or an iterator) gives an empty `AgexResult` with `fits == False`, not a bare `False`. |
+| A filter can compare two fields | `_['spent'] > _['budget']` looks both paths up in the same element. Before, it silently matched nothing. |
+| A filter inside parallel picks raises | Picks keep their positions, so a filter there can't drop anything. Filter first, then pick: `J[:, _['b'] > 2, ['a', 'b']]`. Making it a computed column (`True`/`False`) is an option for later. |
+| A filter on a single dict keeps or drops the dict | `examples/nest.py` filters `auth` dicts this way. To filter a dict's values, slice first: `G[:, _['score'] > 10]`. |
 | `o == [list]` unchanged (one `True`) | `docs/oh_matching.py` shows a per-element result. But `o` is also the single-item wildcard inside `Agex`, where a list would break counting and truthiness. Left for you to decide. |
 | `tree_unpack.py` demo moved under `if __name__ == "__main__":` | Importing it no longer prints, and the cell still runs interactively. |
 
@@ -102,18 +106,19 @@ These are judgment calls. Each is easy to revisit.
 | 4 | Distinguish missing from `None`; settle strict vs. lenient keys; treat strings as leaves | **Mostly done**: strict vs. lenient is open |
 | 5 | Clean up `tree_unpack.py` | **Done in this PR** |
 | 6 | Add CI | Open |
-| 7 | Fix packaging | Open |
-| 8 | Move scratch files out of the package; remove `eval` | Open |
+| 7 | Fix packaging | **Done in this PR** |
+| 8 | Move scratch files out of the package; remove `eval` | **Mostly done**: moved to `notebooks/`; `eval` is still in them |
 | 9 | Give `_` one meaning | Open |
 
 ### 1. Agex result truthiness (done)
-Before, an `Agex` result counted as true even when nothing matched, so `if Agex([1, 2]) == [1, 3]:` passed and `[1, 3] in [Agex([1, 2])]` was `True`. `AgexResult.__bool__` now checks for a full match. See the first two decisions above.
+Before, an `Agex` result with `o` in it counted as true even when nothing matched, so `if Agex([1, o]) == [9, 2]:` passed and `[9, 2] in [Agex([1, o])]` was `True`. (Without `o` or `...`, `dev` fell back to identity and gave `False`.) `AgexResult.__bool__` now checks for a full match. See the first two decisions above.
 
 ### 2. Logex operands and recursion (done)
 - Non-`Logex` operands are rejected when the pattern is built.
 - `And`, `Or` and `Xor` hold a flat tuple of parts, and `Xor` means "an odd number of parts match".
 - `copy()` and `repr` work on the flat form; `repr` still shows grouping, e.g. `(((_ < 0) | (_ > 10)) & (_ != 20))`.
-- Only chains that alternate between different junction types, e.g. `((a & b) | c) & d …`, still nest. That's rare in practice.
+- Chains that alternate between junction types, e.g. `((a & b) | c) & d …`, still nest, but evaluation and `repr` walk the tree with an explicit stack, so 5,000 levels work. `~~x` is `x`.
+- `_left` / `_right` give a binary view of the flat parts, so FIRE (#5/#7), which reads them, keeps working.
 
 ### 3. Fast wildcard matching (done)
 See [Agex matching](#how-the-pieces-fit-together). Two tests guard it:
@@ -151,7 +156,8 @@ jobs:
       - run: python -m pytest
 ```
 
-### 7. Packaging (open)
+### 7. Packaging (done)
+Done as described below: a setuptools backend, numpy and pandas as the optional `pandas` extra, a `dev` extra, and `dist/` and `src/volve.egg-info/` deleted and ignored.
 - **Add a build backend** so `pip install .` and `python -m build` behave predictably:
   ```toml
   [build-system]
@@ -161,32 +167,43 @@ jobs:
 - **Make numpy and pandas optional.** The package code never imports them, so they could move to `[project.optional-dependencies]` until WATER needs them.
 - **Stop committing build output.** `dist/volve-0.0.1-*` and `src/volve.egg-info/` are stale: the committed wheel contains `volve/example.py` and `volve/nest.py` and no `air` package. Delete them and add `dist/` and `*.egg-info/` to `.gitignore`.
 
-### 8. Scratch files and `eval` (open)
-`src/volve/air/regex.py` and `src/volve/air/_keyword_bool.py` are `#%%` notebooks, not modules. Both raise `SyntaxError` on import, and both ship inside the package. Move them to e.g. `notebooks/` before either becomes real code, then:
+### 8. Scratch files and `eval` (mostly done)
+`src/volve/air/regex.py` and `src/volve/air/_keyword_bool.py` were `#%%` notebooks, not modules. Both raised `SyntaxError` on import and shipped inside the package. They are now `notebooks/regex.py` and `notebooks/keyword_bool.py`, so they no longer ship. Before either becomes real code:
 - **Remove `eval`.** `regex.py` evaluates the text between slashes, and `_keyword_bool.py` evaluates `f'{subject} {op} {value}'`, which executes the data being tested. If a pattern or value ever comes from user input, that is arbitrary code execution. Look variables up in an explicit mapping instead, and use the `operator` module for comparisons.
 - **Delete the stray import.** `regex.py` imports `example_package_chasemolenaar`. If someone registered that name on PyPI and a user installed it, running the cell would execute their code.
 
 ### 9. One meaning for `_` (open)
 Two different objects are both conventionally called `_`. `volve.Nom()` builds logical patterns, and `volve.earth.nest._` (an `Indexer`) builds tree paths. The specs describe a single placeholder that does both: comparisons (`_ > 5`) and indexing (`_['age'] > 5`). Merging them would let `Logex` patterns work as `MultiDimensional` filters and vice versa.
 
+## Merging with the other open PRs
+
+| PR | With this PR |
+|---|---|
+| #6 tree-laws | Merged into this branch, so the two merge cleanly in either order. Its tuple-splicing rule is ported to the new `nest.py`, and all its law tests pass. |
+| #9 | No overlap. |
+| #5 / #7 FIRE | Text conflicts in `__init__.py` (both add exports), `air/nom.py` and, for #7, `.gitignore`. Resolution: union the exports, take this PR's `nom.py` and `.gitignore`, and update one `repr` assertion in `test_nom.py`. The branch `dev-fixes-with-fire` on the contributor's fork has that merge done: **806 passed, 3 skipped**, including every FIRE test. |
+
+FIRE also depends on AIR internals, which this PR keeps working on purpose. It reads `And._left` / `_right`, which are now a binary view of the flat `_parts`, and `NomPod.op` / `.operand`, which `Nom` now builds for all six comparisons. Without that, merging the two broke 15 FIRE tests, and the duplicate `testpaths` key made `pyproject.toml` invalid.
+
+`main` can't be imported on any Python version today. On 3.11–3.13 the `Logex` forward reference raises `NameError`, and on 3.14 `earth/nest.py` runs `from trees import *`. `dev` already fixes both (#4), and `dev` (with this PR) merges into `main` without conflicts.
+
 ## Open questions
 
 1. **Strict missing keys?** See [#4](#4-missing-values-strictness-strings-mostly-done).
 2. **Should `o == [list]` be per element,** as `docs/oh_matching.py` shows, given that it conflicts with `o` as the single-item wildcard?
-3. **Should `pattern != items` as a bool mean "not a full match"** instead of "every item mismatched"?
-4. **Should `AgexResult` stay a subclass of `Agex`?** Today a result can itself be used as a pattern, which is harmless but odd.
+3. **Should `AgexResult` stay a subclass of `Agex`?** Today a result can itself be used as a pattern, which is harmless but odd.
 
 ## Security summary
 
 There is no network access, no file writes and no deserialization, so the attack surface is small.
 
 - **Slow input (fixed in this PR).** The cubic wildcard search let a long list tie up the CPU for seconds, so untrusted input could stall a program.
-- **Still open:** the `eval` and stray-import issues in [#8](#8-scratch-files-and-eval-open).
+- **Out of the package:** the `eval` and stray-import issues in [#8](#8-scratch-files-and-eval-mostly-done) are now only in `notebooks/`, which doesn't ship.
 - **Safe:** `test/data/trees.py` reads `space_services.json` with `json.load`.
 
 ## Tests
 
-Run `python -m pytest` from the repository root. `pyproject.toml` sets `pythonpath = src`, so no install is needed. Result: **373 passed** on Python 3.14.
+Run `python -m pytest` from the repository root. `pyproject.toml` sets `pythonpath = src`, so no install is needed. Result: **445 passed** on Python 3.11, 3.12, 3.13 and 3.14. `mypy src/volve` is clean.
 
 | File | Covers |
 |---|---|
@@ -196,9 +213,11 @@ Run `python -m pytest` from the repository root. `pyproject.toml` sets `pythonpa
 | `test_nest.py` | filters with every comparison and `.contains`; missing fields in filters; stored `None` vs. missing and `missing=`; strings as leaves; 5,000-level paths; queries against the real `events`, `grades`, `test` and cube fixtures in `test/data/trees.py` |
 | `test_tree_unpack.py` | paths and leaves; empty containers; rebuilding data from paths and leaves; the `MultiDimensional(d)[[*+t]] == [*-t]` invariant on 50 random trees; 5,000-level data; no output on import |
 | `test_fixes.py` | your #4 regression tests, plus running `examples/nest.py` |
+| `test_laws.py` | from #6: `data[[*+data]] === [*-data]`, the empty path, successive indexing, and tuple splicing, on nine trees |
+| `test_examples.py` | every file in `examples/` runs |
 
 **Not covered:**
-- Python 3.11–3.13 (needs CI, [#6](#6-add-ci-open)).
+- CI ([#6](#6-add-ci-open)): the versions above were run by hand.
 - numpy and pandas inputs (not installed while reviewing).
 - The scratch files.
 
