@@ -16,16 +16,11 @@ Strings are single values, as they are in MultiDimensional: `Agex(['a', 'b'])`
 does not match `'ab'`. Match the characters with `Agex([...]) == list(word)`.
 """
 
+from collections.abc import Mapping, Set
 from itertools import groupby
 
+from .._sequence import ATOMIC, is_sequence as _is_sequence
 from .oh import o
-
-
-_ATOMIC = (str, bytes, bytearray, dict)  # indexable, but matched as single values
-
-
-def _is_sequence(obj) -> bool:
-    return hasattr(obj, "__len__") and hasattr(obj, "__getitem__") and not isinstance(obj, _ATOMIC)
 
 
 def _match_item(pattern, item) -> bool:
@@ -43,6 +38,9 @@ class Agex:
     __pandas_priority__ = 5000
 
     def __init__(self, obj):
+        if isinstance(obj, (*ATOMIC, Mapping, Set)):
+            hint = " For the characters of a string use Agex(list('abc'))." if isinstance(obj, ATOMIC) else ""
+            raise TypeError(f"Agex takes a list of pattern items, not a {type(obj).__name__}.{hint}")
         self.obj = list(obj)  # copy, so later changes to the caller's list don't leak in
 
     def __call__(self, *args, **kwargs):

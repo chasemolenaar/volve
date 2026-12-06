@@ -10,6 +10,10 @@ the paths and leaves are enough to rebuild it. Both walks use an explicit
 stack instead of recursion, so very deep data works.
 """
 #%%
+from collections.abc import Mapping
+
+
+
 class Tree:
     def __init__(self, data): self.data = data
     def __pos__(self):        return PlusTree(self.data)
@@ -26,24 +30,39 @@ class MinusTree(Tree):
     def __iter__(self):       return iter(star_minus(self.data))
 
 def _children(node):
-    """(key, child) pairs of a non-empty dict, list or tuple; None for a leaf.
+    """(key, child) pairs of a non-empty mapping, list or tuple; None for a leaf.
 
-    Tuples are walked like lists, as MultiDimensional indexes into them."""
-    match node:
-        case dict() if node: return list(node.items())
-        case list() | tuple() if node: return list(enumerate(node))
-        case _:              return None
+    Tuples are walked like lists, as MultiDimensional indexes into them. Other
+    sequences (numpy arrays, Series) are leaves here, like strings."""
+    if isinstance(node, Mapping):
+        return list(node.items()) if node else None
+    if isinstance(node, (list, tuple)):
+        return list(enumerate(node)) if node else None
+    return None
+
+_EXIT = object()  # marks leaving a container, so cycles can be detected
 
 def _walk(data, prev=()):
-    """Yield (path, leaf) in depth-first order without recursion."""
+    """Yield (path, leaf) in depth-first order without recursion.
+
+    Raises ValueError on a cycle (a container inside itself) instead of looping
+    forever. A container shared by two branches is fine and is walked twice."""
     stack = [(tuple(prev), data)]
+    open_ids = set()  # containers on the current path
     while stack:
         path, node = stack.pop()
+        if path is _EXIT:
+            open_ids.discard(node)
+            continue
         children = _children(node)
         if children is None:
             yield path, node
-        else:
-            stack.extend((path + (key,), child) for key, child in reversed(children))
+            continue
+        if id(node) in open_ids:
+            raise ValueError(f"The tree contains itself at path {path!r}, so it has infinitely many paths")
+        open_ids.add(id(node))
+        stack.append((_EXIT, id(node)))
+        stack.extend((path + (key,), child) for key, child in reversed(children))
 
 def star_plus(data, prev=None):
     return [path for path, _leaf in _walk(data, prev or ())]

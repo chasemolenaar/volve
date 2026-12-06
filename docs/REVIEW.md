@@ -92,6 +92,11 @@ These are judgment calls. Each is easy to revisit.
 | Anything that isn't a sequence never fits an `Agex` | `Agex([1]) == 5` (or a dict, or an iterator) gives an empty `AgexResult` with `fits == False`, not a bare `False`. |
 | A filter can compare two fields | `_['spent'] > _['budget']` looks both paths up in the same element. Before, it silently matched nothing. |
 | numpy and pandas values work without being dependencies | `array == Agex(...)` and `series == Agex(...)` defer to Agex (`__array_ufunc__ = None`, `__pandas_priority__`), Agex reads sequences by position, nested arrays match nested patterns, `pd.NA` is no match, and `MultiDimensional` slices and filters arrays and Series. DataFrames are not walked (iterating one gives column names); tables are WATER's job. Comparing a whole array in a filter raises with a hint to use `.contains()`. |
+| One rule for "what is a sequence" (`volve/_sequence.py`), shared by AIR and EARTH | Lists, tuples, ranges, deques, arrays and Series are sequences; strings, any `Mapping`, sets, 0-d arrays and DataFrames are not. Before, `Agex` and `MultiDimensional` each had their own check, and `MappingProxyType` / `UserDict` were treated as lists of keys. |
+| `Agex(...)` needs a list of pattern items | `Agex('ab')` silently became `['a', 'b']` and `Agex({'a': 1})` became `['a']`. Both now raise; use `Agex(list('ab'))`. |
+| `[*+tree]` on data that contains itself raises `ValueError` | It looped forever, using more and more memory. A subtree shared by two branches is still fine. |
+| Patterns can be copied and pickled, and `o` stays a singleton | So they can be sent to `multiprocessing` workers. `NomPod` pickles by operator and operand. |
+| `_ == _` (or `_ < (_ > 1)`) raises | Comparing two patterns silently matched nothing. |
 | A filter inside parallel picks raises | Picks keep their positions, so a filter there can't drop anything. Filter first, then pick: `J[:, _['b'] > 2, ['a', 'b']]`. Making it a computed column (`True`/`False`) is an option for later. |
 | A filter on a single dict keeps or drops the dict | `examples/nest.py` filters `auth` dicts this way. To filter a dict's values, slice first: `G[:, _['score'] > 10]`. |
 | `o == [list]` unchanged (one `True`) | `docs/oh_matching.py` shows a per-element result. But `o` is also the single-item wildcard inside `Agex`, where a list would break counting and truthiness. Left for you to decide. |
@@ -160,7 +165,7 @@ jobs:
 ```
 
 ### 7. Packaging (done)
-Done as described below: a setuptools backend, numpy and pandas as the optional `pandas` extra, a `dev` extra, and `dist/` and `src/volve.egg-info/` deleted and ignored.
+Done as described below: a setuptools backend, numpy and pandas as the optional `pandas` extra, a `dev` extra, and `dist/` and `src/volve.egg-info/` deleted and ignored. `MANIFEST.in` adds `test/` (with its data) and `examples/` to the source archive, so the tests run from it.
 - **Add a build backend** so `pip install .` and `python -m build` behave predictably:
   ```toml
   [build-system]
@@ -195,6 +200,8 @@ FIRE also depends on AIR internals, which this PR keeps working on purpose. It r
 1. **Strict missing keys?** See [#4](#4-missing-values-strictness-strings-mostly-done).
 2. **Should `o == [list]` be per element,** as `docs/oh_matching.py` shows, given that it conflicts with `o` as the single-item wildcard?
 3. **Should `AgexResult` stay a subclass of `Agex`?** Today a result can itself be used as a pattern, which is harmless but odd.
+4. **Leftmost or greedy `...`?** When two placements of the fixed pieces match equally well, this PR picks the leftmost, so `Agex([..., 1, 2, ...]) == [1, 9, 9, 2]` gives `[True, False, True, True]`. A note in `docs/oh_matching.py` says "Ohs should be greedy", which would pick the rightmost: `[True, True, False, True]`. Changing it is one comparison in `_match_wild` plus the tie rule in the brute-force test.
+5. **`&`, `|` and `~` on tree filters?** The `nest.py` docstring described `(_['sex'] == 'M') & (_['age'] > 30)`, which doesn't exist yet. Today filters apply one after another: `J[:, _['sex'] == 'M', _['age'] > 30]`. This fits with giving `_` one meaning ([#9](#9-one-meaning-for-_-open)).
 
 ## Security summary
 
@@ -206,7 +213,9 @@ There is no network access, no file writes and no deserialization, so the attack
 
 ## Tests
 
-Run `python -m pytest` from the repository root. `pyproject.toml` sets `pythonpath = src`, so no install is needed. Result: **455 passed** on Python 3.11, 3.12, 3.13 and 3.14 with numpy and pandas installed, and 446 passed (the numpy/pandas file skipped) without them. `mypy src/volve` is clean.
+Run `python -m pytest` from the repository root. `pyproject.toml` sets `pythonpath = src`, so no install is needed. Result: **476 passed** on Python 3.11, 3.12, 3.13 and 3.14 with numpy and pandas installed, and 465 passed (the numpy/pandas file skipped) without them. The same suite passes against the installed wheel and from the unpacked source archive. `mypy src/volve` is clean.
+
+Beyond the suite, this review fuzzed each part against a small, obviously-correct reference implementation: 4,000 random `Agex` patterns (nested lists, `o`, `...`, Logex, `None`), 3,000 random Logex trees (results, `repr`, copies, FIRE's binary view, short-circuit order), and 3,000 random JSON trees (paths, the laws from #6, rebuilding, slices and filters). They all agree.
 
 | File | Covers |
 |---|---|
@@ -218,6 +227,7 @@ Run `python -m pytest` from the repository root. `pyproject.toml` sets `pythonpa
 | `test_fixes.py` | your #4 regression tests, plus running `examples/nest.py` |
 | `test_laws.py` | from #6: `data[[*+data]] === [*-data]`, the empty path, successive indexing, and tuple splicing, on nine trees |
 | `test_examples.py` | every file in `examples/` runs |
+| `test_edge_inputs.py` | other mappings and sequences (`MappingProxyType`, `UserDict`, `deque`, `range`), sets, what `Agex(...)` accepts, cycles and shared subtrees, copying and pickling patterns, `o` as a singleton, comparing two patterns, 5,000-deep nested tuples in a path |
 | `test_numpy_pandas.py` | arrays and Series against `Agex` from either side, Series with a non-default index, nested arrays, numpy scalars, `NaN` / `NA` / `NaT` with `Nom`, slicing and filtering arrays and Series, comparing a whole array, and DataFrames left alone. Skipped when numpy or pandas isn't installed |
 
 **Not covered:**

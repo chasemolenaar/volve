@@ -23,7 +23,7 @@ class Pod(Logex):
 
     def __call__(self, value: object) -> bool:
         # Errors raised by the closure propagate; Nom's built-in comparisons
-        # handle incomparable values themselves (see nom._comparison)
+        # handle incomparable values themselves (see nom.NomPod)
         return bool(self._clo(value))
 
     def __repr__(self) -> str:

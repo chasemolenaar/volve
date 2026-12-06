@@ -37,7 +37,10 @@ Key convention: **`==` means "pattern matches", not object equality** (use `is` 
   - A list gives parallel picks, where a tuple inside it is a deep path. A filter inside picks raises (picks keep positions).
   - A tuple anywhere in the path is spliced in, unless it is a stored dict key (from #6): `J[('a', 'b'), 'c'] == J['a', 'b', 'c']`.
   - A conditioned `IndexPath` filters list elements, or keeps or drops a single value. Dropped values use the internal `_SKIP` sentinel.
-- `tree_unpack.py`: `[*+tree]` (all paths) and `[*-tree]` (all leaves), in matching order, so `MultiDimensional(d)[[*+tree]] == [*-tree]`. Tuples are walked like lists, empty containers are leaves, and walks use an explicit stack. `test/test_laws.py` (from #6) checks the identities.
+- `tree_unpack.py`: `[*+tree]` (all paths) and `[*-tree]` (all leaves), in matching order, so `MultiDimensional(d)[[*+tree]] == [*-tree]`. Tuples are walked like lists, any `Mapping` like a dict, empty containers are leaves, and walks use an explicit stack that raises `ValueError` on a cycle. `test/test_laws.py` (from #6) checks the identities.
+
+### Shared
+`src/volve/_sequence.py`: `is_sequence` / `is_mapping`, the one rule for what both AIR and EARTH walk as a sequence (lists, tuples, ranges, deques, arrays, Series; not strings, any `Mapping`, sets, 0-d arrays or DataFrames). Use it rather than `isinstance(x, list)` or `dict`.
 
 ### Public API
 `src/volve/__init__.py` exports `Agex`, `AgexResult`, `Indexer`, `IndexPath`, `Logex`, `MultiDimensional`, `Nom`, `o`, `Oh`, `Pod`, `Tree`. Keep the imports and `__all__` in sync when adding exports. `src/volve/volve.py` holds an empty placeholder `volve` class.

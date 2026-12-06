@@ -77,3 +77,14 @@ def test_a_dataframe_is_not_walked_as_a_sequence():
     M = MultiDimensional(df)
     assert M["score", 0] == 50
     assert M[:] is None  # iterating a DataFrame gives column names; tables are WATER's job
+
+
+def test_zero_dimensional_arrays_are_single_values():
+    scalar = np.array(5)
+    assert (Agex([...]) == scalar).fits is False
+    assert MultiDimensional(scalar)[:] is None
+    assert MultiDimensional({"v": scalar})["v"] == 5
+
+
+def test_a_dataframe_is_a_single_value_to_agex():
+    assert (Agex(["a", ...]) == pd.DataFrame({"a": [1]})).fits is False

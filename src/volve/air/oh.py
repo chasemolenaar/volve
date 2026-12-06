@@ -25,5 +25,15 @@ class Oh:
     def __repr__(self):
         return "o"
 
+    # `o` is a singleton: copies and unpickled values are the same object
+    def __reduce__(self):
+        return "o"
+
+    def __copy__(self):
+        return self
+
+    def __deepcopy__(self, memo):
+        return self
+
 # Initialize Oh class instance as `o`
 o = Oh()

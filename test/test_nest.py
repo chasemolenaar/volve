@@ -212,3 +212,10 @@ def test_filtering_a_dict_keeps_or_drops_it_slice_to_filter_its_values():
     G = MultiDimensional({"q": {"score": 7}, "t": {"score": 90}})
     assert G[_["score"] > 10] is None
     assert G[:, _["score"] > 10] == [{"score": 90}]
+
+
+def test_filters_apply_one_after_another():
+    people = [{"sex": "M", "age": 40}, {"sex": "F", "age": 50}, {"sex": "M", "age": 20}]
+    M = MultiDimensional(people)
+    assert M[:, _["sex"] == "M", _["age"] > 30] == [{"sex": "M", "age": 40}]
+    assert M[_["sex"] == "M", _["age"] > 30] == [{"sex": "M", "age": 40}]

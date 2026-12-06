@@ -4,8 +4,9 @@ Create a lambda object called with underscore _
 Used for creating small anonymous functions
 And shortening pandas code in self-referential situations
 EXAMPLES
-df[df['sex'] == 'M' & df['age'] > 30] becomes
-df[_['sex'] == 'M' & _['age'] > 30]
+df[(df['sex'] == 'M') & (df['age'] > 30)] could become
+df[(_['sex'] == 'M') & (_['age'] > 30)]   # planned: & / | / ~ on paths don't exist yet
+Today, apply the filters one after another: J[:, _['sex'] == 'M', _['age'] > 30]
 Let's imagine we have a JSON object resembling
 the ones in test/data/trees.py (examples are in examples/nest.py)
 
@@ -23,6 +24,8 @@ the values of a dict, slice it first: J[:, _['score'] >= 50].
 """
 
 import operator
+
+from .._sequence import ATOMIC, is_mapping, is_sequence as _fans_out
 
 # TODO: Make _ be a universal lambda instance
 # lambda x: x + 2 <=> _ + 2 <=> {_: _+2}
@@ -120,17 +123,7 @@ _ = Indexer()
 
 _SKIP = object()     # marks an element removed by a filter
 _MISSING = object()  # marks a key/index that isn't there (distinct from a stored None)
-_LEAF_TYPES = (str, bytes, bytearray)  # indexable, but treated as single values
-
-
-def _fans_out(data) -> bool:
-    """Lists, tuples and other sequences (numpy arrays, pandas Series), which slices and
-    filters walk element by element. Not dicts or strings, and not DataFrames, whose
-    iteration gives column names: tables are left to WATER."""
-    if isinstance(data, (list, tuple)):
-        return True
-    return (hasattr(data, "__len__") and hasattr(data, "__iter__") and hasattr(data, "__getitem__")
-            and not isinstance(data, (dict, *_LEAF_TYPES)) and not hasattr(data, "columns"))
+_LEAF_TYPES = ATOMIC  # indexable, but treated as single values
 
 
 class MultiDimensional:
@@ -153,16 +146,18 @@ class MultiDimensional:
         return self.missing if result is _MISSING or result is _SKIP else result
 
     def _get(self, data, indices):
-        # Plain keys are walked in a loop (no recursion), so deep paths are fine.
-        # Slices, picks and filters recurse once per operator, not per level.
-        for i, head in enumerate(indices):
+        # Plain keys and spliced tuples are walked in a loop (no recursion), so deep
+        # paths are fine. Slices, picks and filters recurse once per operator.
+        i = 0
+        while i < len(indices):
             if data is _MISSING or data is _SKIP:
                 return data
-            rest = indices[i + 1:]
+            head, rest = indices[i], indices[i + 1:]
+            i += 1
 
-            # Slice: fan out over list items (a dict is sliced over its values, in insertion order)
+            # Slice: fan out over list items (a mapping is sliced over its values, in order)
             if isinstance(head, slice):
-                if isinstance(data, dict):
+                if is_mapping(data):
                     items = list(data.values())
                 elif _fans_out(data):
                     items = list(data)  # by position, also for arrays and Series
@@ -197,7 +192,8 @@ class MultiDimensional:
             # A tuple inside the path is part of the path, unless it is itself a key:
             # J[('a', 'b'), 'c'] is J['a', 'b', 'c']
             if isinstance(head, tuple) and not self._has_key(data, head):
-                return self._get(data, head + rest)
+                indices, i = head + rest, 0
+                continue
 
             # Single key or index
             data = self._lookup(data, head)
@@ -206,7 +202,7 @@ class MultiDimensional:
     @staticmethod
     def _has_key(data, key):
         try:
-            return isinstance(data, dict) and key in data
+            return is_mapping(data) and key in data
         except TypeError:  # unhashable, e.g. a tuple holding a slice or a list
             return False
 
