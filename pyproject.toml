@@ -1,10 +1,11 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "volve"
 version = "0.0.1"
-dependencies = [
-  "numpy",
-  "pandas"
-]
+dependencies = []  # numpy and pandas are optional: pip install volve[pandas]
 authors = [
   { name="Chase Molenaar", email="chasemolenaar@gmail.com" },
   { name="Ryan Rashidian", email="ryanrashidian@gmail.com" }
@@ -24,9 +25,11 @@ Homepage = "https://github.com/chasemolenaar/volve/"
 Issues = "https://github.com/chasemolenaar/volve/issues"
 
 [project.optional-dependencies]
+pandas = ["numpy", "pandas"]
 test = ["pytest"]
+dev = ["volve[test]", "ruff", "mypy", "build"]
 
 [tool.pytest.ini_options]
-testpaths = ["test"]
 pythonpath = ["src"]
+testpaths = ["test"]  # not mutants/, which mutmut fills with copies
 

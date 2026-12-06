@@ -4,6 +4,8 @@ def is_even(number):
   else:
     return False
 
+# Planned syntax, not implemented yet (kept here as notes):
+PLANNED = r"""
 from volve import _ 
 
 
@@ -34,6 +36,4 @@ json['items', :, 'name'] == ['item1', 'item2', 'item3']
 
 json['items', [0,1,2], 'name'] == ['item1', 'item2', 'item3']
 json['items', [(0, 'name'), (1, 'email')]] == ['item1', 'email2']
-
-
-
+"""
