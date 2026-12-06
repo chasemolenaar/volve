@@ -3,7 +3,7 @@
 *+ Path Unpacking Operator (Explore)
 *- Leaf Unpacking Operator (Extract)
 
-data[*+data] === [*-data]
+data[[*+data]] === [*-data]
 
 Empty dicts and lists count as leaves, so no part of the tree is lost:
 the paths and leaves are enough to rebuild it. Both walks use an explicit

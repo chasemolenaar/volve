@@ -144,9 +144,21 @@ class MultiDimensional:
                     return _SKIP
                 continue
 
+            # A tuple inside the path is part of the path, unless it is itself a key:
+            # J[('a', 'b'), 'c'] is J['a', 'b', 'c']
+            if isinstance(head, tuple) and not self._has_key(data, head):
+                return self._get(data, head + rest)
+
             # Single key or index
             data = self._lookup(data, head)
         return data
+
+    @staticmethod
+    def _has_key(data, key):
+        try:
+            return isinstance(data, dict) and key in data
+        except TypeError:  # unhashable, e.g. a tuple holding a slice or a list
+            return False
 
     @staticmethod
     def _lookup(data, key):
