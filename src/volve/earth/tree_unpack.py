@@ -14,6 +14,10 @@ from collections.abc import Mapping
 
 
 class Tree:
+    """Wrap data to unpack it: `[*+Tree(d)]` gives every path, `[*-Tree(d)]` every leaf.
+
+    The unary + and - pick which; a bare Tree can't be iterated.
+    """
     def __init__(self, data): self.data = data
     def __pos__(self):        return PlusTree(self.data)
     def __neg__(self):        return MinusTree(self.data)
@@ -21,10 +25,12 @@ class Tree:
         raise TypeError("Unpack a Tree with [*+tree] for paths or [*-tree] for leaves")
 
 class PlusTree(Tree):
+    """`+Tree(d)`: iterates over the paths to every leaf, as tuples."""
     def __init__(self, data): super().__init__(data)
     def __iter__(self):       return iter(star_plus(self.data))
 
 class MinusTree(Tree):
+    """`-Tree(d)`: iterates over every leaf, in the same order as the paths."""
     def __init__(self, data): super().__init__(data)
     def __iter__(self):       return iter(star_minus(self.data))
 
@@ -64,9 +70,11 @@ def _walk(data, prev=()):
         stack.extend((path + (key,), child) for key, child in reversed(children))
 
 def star_plus(data, prev=None):
+    """Every path from the root of `data` to a leaf, each prefixed by `prev`."""
     return [path for path, _leaf in _walk(data, prev or ())]
 
 def star_minus(data):
+    """Every leaf of `data`, in the order star_plus lists their paths."""
     return [leaf for _path, leaf in _walk(data)]
 
 #%%

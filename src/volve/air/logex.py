@@ -30,11 +30,11 @@ class Logex(ABC):
 
     @abstractmethod
     def __call__(self, value: object) -> bool:
-        pass
+        """Return True if `value` matches."""
 
     @abstractmethod
     def copy(self) -> Logex:
-        pass
+        """Return a new node with the same parts (the parts themselves are shared)."""
 
     def __bool__(self) -> bool:
         raise TypeError(
