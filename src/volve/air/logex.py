@@ -16,6 +16,7 @@ parts. That keeps long chains from hitting Python's recursion limit.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from typing import Any
 
 
 class Logex(ABC):
@@ -147,7 +148,7 @@ def _walks(node: Logex, method: str) -> bool:
     return False
 
 
-def _children(node: Logex) -> tuple:
+def _children(node: Logex) -> tuple[Logex, ...]:
     return node._parts if isinstance(node, _Junction) else (node._inner,)  # type: ignore[attr-defined]
 
 
@@ -156,11 +157,12 @@ _UNSET = object()
 
 def _evaluate(root: Logex, value: object) -> bool:
     # Each frame: [node, index of the next child, running result]
-    def start(node):
-        return {And: True, Or: False}.get(_kind(node), 0)
+    # And starts True; Or, Xor (a parity) and Not start False
+    def start(node: Logex) -> bool:
+        return _kind(node) is And
 
-    stack = [[root, 0, start(root)]]
-    returned = _UNSET
+    stack: list[list[Any]] = [[root, 0, start(root)]]
+    returned: object = _UNSET
     while True:
         frame = stack[-1]
         node, kind = frame[0], _kind(frame[0])
@@ -175,10 +177,11 @@ def _evaluate(root: Logex, value: object) -> bool:
         children = _children(node)
         done = frame[1] == len(children) or (kind is And and not frame[2]) or (kind is Or and frame[2])
         if done:
-            returned = bool(frame[2])
+            result = bool(frame[2])
             stack.pop()
             if not stack:
-                return returned
+                return result
+            returned = result
             continue
         child = children[frame[1]]
         frame[1] += 1
