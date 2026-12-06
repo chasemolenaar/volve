@@ -14,6 +14,11 @@ def is_sequence(obj: Any) -> TypeGuard[Collection[Any]]:
     arrays, pandas Series. Not strings (single values), not mappings or sets, not a 0-d
     numpy array (it has no length), and not a pandas DataFrame, whose iteration gives
     column names: tables are left to WATER."""
+    t = type(obj)
+    if t is list or t is tuple:  # fast answers for the common types, before the ABC checks
+        return True
+    if t is dict or t is str:
+        return False
     if isinstance(obj, (list, tuple)):
         return True
     if isinstance(obj, (*ATOMIC, Mapping, Set)) or hasattr(obj, "columns"):
