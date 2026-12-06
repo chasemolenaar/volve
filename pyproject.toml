@@ -4,18 +4,27 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "volve"
-version = "0.0.1"
+dynamic = ["version"]  # read from volve.__version__
 dependencies = []  # numpy and pandas are optional: pip install volve[pandas]
 authors = [
   { name="Chase Molenaar", email="chasemolenaar@gmail.com" },
   { name="Ryan Rashidian", email="ryanrashidian@gmail.com" }
 ]
-description = "A comprehensive query library in Python combining techniques from SQL, Pandas, Datalog, Cypher, JSMESPath, Egison, APL, and a sprinkling of experimental research."
+description = "A comprehensive query library in Python combining techniques from SQL, Pandas, Datalog, Cypher, JMESPath, Egison, APL, and a sprinkling of experimental research."
 readme = "README.md"
 requires-python = ">=3.11"
 classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Intended Audience :: Developers",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Operating System :: OS Independent",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "Typing :: Typed",
 ]
 license = "MIT"
 license-files = ["LICEN[CS]E*"]
@@ -23,6 +32,9 @@ license-files = ["LICEN[CS]E*"]
 [project.urls]
 Homepage = "https://github.com/chasemolenaar/volve/"
 Issues = "https://github.com/chasemolenaar/volve/issues"
+
+[tool.setuptools.dynamic]
+version = { attr = "volve.__version__" }
 
 [project.optional-dependencies]
 pandas = ["numpy", "pandas"]
