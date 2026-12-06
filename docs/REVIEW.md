@@ -91,6 +91,7 @@ These are judgment calls. Each is easy to revisit.
 | Strings are leaves, in `MultiDimensional` and in `Agex` | Indexing into `'Alpha'` returning `'A'` was never intended in the docs, and it made `:` fan out over characters. `Agex` treats strings the same way at every level; match characters with `Agex(...) == list(word)`. |
 | Anything that isn't a sequence never fits an `Agex` | `Agex([1]) == 5` (or a dict, or an iterator) gives an empty `AgexResult` with `fits == False`, not a bare `False`. |
 | A filter can compare two fields | `_['spent'] > _['budget']` looks both paths up in the same element. Before, it silently matched nothing. |
+| numpy and pandas values work without being dependencies | `array == Agex(...)` and `series == Agex(...)` defer to Agex (`__array_ufunc__ = None`, `__pandas_priority__`), Agex reads sequences by position, nested arrays match nested patterns, `pd.NA` is no match, and `MultiDimensional` slices and filters arrays and Series. DataFrames are not walked (iterating one gives column names); tables are WATER's job. Comparing a whole array in a filter raises with a hint to use `.contains()`. |
 | A filter inside parallel picks raises | Picks keep their positions, so a filter there can't drop anything. Filter first, then pick: `J[:, _['b'] > 2, ['a', 'b']]`. Making it a computed column (`True`/`False`) is an option for later. |
 | A filter on a single dict keeps or drops the dict | `examples/nest.py` filters `auth` dicts this way. To filter a dict's values, slice first: `G[:, _['score'] > 10]`. |
 | `o == [list]` unchanged (one `True`) | `docs/oh_matching.py` shows a per-element result. But `o` is also the single-item wildcard inside `Agex`, where a list would break counting and truthiness. Left for you to decide. |
@@ -205,7 +206,7 @@ There is no network access, no file writes and no deserialization, so the attack
 
 ## Tests
 
-Run `python -m pytest` from the repository root. `pyproject.toml` sets `pythonpath = src`, so no install is needed. Result: **446 passed** on Python 3.11, 3.12, 3.13 and 3.14. `mypy src/volve` is clean.
+Run `python -m pytest` from the repository root. `pyproject.toml` sets `pythonpath = src`, so no install is needed. Result: **455 passed** on Python 3.11, 3.12, 3.13 and 3.14 with numpy and pandas installed, and 446 passed (the numpy/pandas file skipped) without them. `mypy src/volve` is clean.
 
 | File | Covers |
 |---|---|
@@ -217,10 +218,10 @@ Run `python -m pytest` from the repository root. `pyproject.toml` sets `pythonpa
 | `test_fixes.py` | your #4 regression tests, plus running `examples/nest.py` |
 | `test_laws.py` | from #6: `data[[*+data]] === [*-data]`, the empty path, successive indexing, and tuple splicing, on nine trees |
 | `test_examples.py` | every file in `examples/` runs |
+| `test_numpy_pandas.py` | arrays and Series against `Agex` from either side, Series with a non-default index, nested arrays, numpy scalars, `NaN` / `NA` / `NaT` with `Nom`, slicing and filtering arrays and Series, comparing a whole array, and DataFrames left alone. Skipped when numpy or pandas isn't installed |
 
 **Not covered:**
 - CI: the versions above were run by hand until #10 ([#6](#6-add-ci-separate-pr)) lands.
-- numpy and pandas inputs (not installed while reviewing).
 - The scratch files.
 
 ## Projects this fits

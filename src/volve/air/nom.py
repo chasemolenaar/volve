@@ -19,7 +19,8 @@ class NomPod(Pod):
 
     It behaves like a Pod. The `op` and `operand` attributes let other code
     (FIRE, in #5) read the comparison instead of only being able to call it.
-    A value that can't be compared (e.g. 'a' < 5) does not match. Only these
+    A value that can't be compared (e.g. 'a' < 5), or a missing one such as
+    pandas' NA, does not match. Only these
     built-in comparisons hide TypeError: errors in a hand-written Pod
     closure still propagate.
     """
@@ -28,7 +29,9 @@ class NomPod(Pod):
 
         def clo(value):
             try:
-                return compare(value, operand)
+                # bool() inside the try: pandas' NA raises TypeError when asked
+                # for a truth value, and a missing value is no match
+                return bool(compare(value, operand))
             except TypeError:
                 return False
 

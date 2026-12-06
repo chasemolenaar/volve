@@ -29,13 +29,19 @@ def _is_sequence(obj) -> bool:
 
 
 def _match_item(pattern, item) -> bool:
-    """One pattern element against one item; list/tuple patterns match recursively."""
-    if isinstance(pattern, (list, tuple)) and isinstance(item, (list, tuple)):
-        return bool(Agex(pattern) == item)
+    """One pattern element against one item; sequence patterns match recursively,
+    so a nested list pattern can match a nested numpy array (and vice versa)."""
+    if _is_sequence(pattern):
+        return _is_sequence(item) and bool(Agex(pattern) == item)
     return bool(pattern == item)
 
 
 class Agex:
+    # numpy and pandas would otherwise compare `array == agex` element by element
+    # themselves. These make them return NotImplemented, so Python asks Agex.
+    __array_ufunc__ = None
+    __pandas_priority__ = 5000
+
     def __init__(self, obj):
         self.obj = list(obj)  # copy, so later changes to the caller's list don't leak in
 
@@ -51,6 +57,7 @@ class Agex:
 
         if not _is_sequence(other):
             return AgexResult([], fits=False)
+        other = list(other)  # positions, not labels (a pandas Series indexes by label)
 
         # Variable-length wildcards first, so a pattern mixing `o` and `...` works
         if any(ob is ... for ob in self.obj):

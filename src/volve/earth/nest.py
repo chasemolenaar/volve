@@ -123,6 +123,16 @@ _MISSING = object()  # marks a key/index that isn't there (distinct from a store
 _LEAF_TYPES = (str, bytes, bytearray)  # indexable, but treated as single values
 
 
+def _fans_out(data) -> bool:
+    """Lists, tuples and other sequences (numpy arrays, pandas Series), which slices and
+    filters walk element by element. Not dicts or strings, and not DataFrames, whose
+    iteration gives column names: tables are left to WATER."""
+    if isinstance(data, (list, tuple)):
+        return True
+    return (hasattr(data, "__len__") and hasattr(data, "__iter__") and hasattr(data, "__getitem__")
+            and not isinstance(data, (dict, *_LEAF_TYPES)) and not hasattr(data, "columns"))
+
+
 class MultiDimensional:
     """Index nested lists/dicts with paths, slices, parallel picks and filters.
 
@@ -154,8 +164,8 @@ class MultiDimensional:
             if isinstance(head, slice):
                 if isinstance(data, dict):
                     items = list(data.values())
-                elif isinstance(data, (list, tuple)):
-                    items = data
+                elif _fans_out(data):
+                    items = list(data)  # by position, also for arrays and Series
                 else:
                     return _MISSING
                 return self._map(items[head], rest)
@@ -177,7 +187,7 @@ class MultiDimensional:
                     data = self._get(data, head.path)
                     continue
                 # Filter on a list: keep matching elements
-                if isinstance(data, (list, tuple)):
+                if _fans_out(data):
                     return self._map([x for x in data if self._matches(x, head)], rest)
                 # Filter on a single value: keep it or drop it
                 if not self._matches(data, head):
@@ -223,10 +233,19 @@ class MultiDimensional:
             operand = self._get(data, operand.path)
             if operand is _MISSING or operand is _SKIP:
                 return False
+        result = None
         try:
-            return bool(index_path.op(value, operand))
+            result = index_path.op(value, operand)
+            return bool(result)
         except (KeyError, IndexError, TypeError):
-            return False
+            return False  # incomparable, e.g. 'a' < 5, or pandas' NA
+        except ValueError:
+            if not hasattr(result, "__len__"):
+                raise
+            raise TypeError(
+                f"{index_path!r} compared a whole array ({value!r}), which has no single "
+                "truth value. Use .contains(x) for membership, or filter its elements "
+                "with a slice: J[..., 'field', :, _[()] > x]") from None
 
 # Consider creating variable width repeated underscores (of _{3,} length)
 # Which create try-except blocks or something like that
