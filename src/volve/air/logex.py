@@ -231,8 +231,12 @@ def _without_compiled(node: Logex) -> dict[str, Any]:
 
 
 def _compile(node: Logex, depth: int) -> Callable[[object], bool]:
-    if not _walks(node, "__call__"):
-        return node.__call__  # a leaf (or a subclass with its own __call__)
+    # Below the root, a node whose class has its own __call__ is a leaf and is asked
+    # directly. The root itself is always compiled from its parts: it is the node
+    # whose __call__ is running, possibly through super() from a subclass's
+    # __call__, and asking it again would loop forever.
+    if depth and not _walks(node, "__call__"):
+        return node.__call__
     if depth > _COMPILE_DEPTH:
         raise _TooDeep
     fns = tuple(_compile(child, depth + 1) for child in _children(node))

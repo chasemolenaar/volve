@@ -57,6 +57,7 @@ class IndexPath:
     """
     # Defining __eq__ removes the default hash, and the examples use paths as dict keys
     __hash__ = object.__hash__
+    _plain = False  # set in __init__; the default covers paths pickled by older versions
 
     def __init__(
         self,

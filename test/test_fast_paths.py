@@ -49,3 +49,20 @@ def test_plain_key_walk_matches_the_general_walk():
             fast, general = _walk_keys(item, keys), J._get(item, keys)
             assert fast is general or fast == general, (item, keys)
     assert J[path["a", "b"] == 1, "s"] == ["text"]
+
+
+def test_junction_subclass_can_extend_call_with_super():
+    class Negated(And):
+        def __call__(self, value):
+            return not super().__call__(value)
+
+    pattern = Negated(_ > 0, _ < 5)
+    assert [pattern(v) for v in (1, 9)] == [False, True]
+    assert [(pattern | (_ == 100))(v) for v in (1, 9, 100)] == [False, True, True]  # as a leaf
+    assert [Not(pattern)(v) for v in (1, 9)] == [True, False]
+
+
+def test_filter_pickled_without_the_fast_path_flag_still_works():
+    old = path["a"] > 1
+    del old.__dict__["_plain"]   # what a filter pickled before the flag existed looks like
+    assert MultiDimensional([{"a": 2}, {"a": 0}])[old] == [{"a": 2}]
