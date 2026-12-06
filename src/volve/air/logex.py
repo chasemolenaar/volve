@@ -16,6 +16,7 @@ parts. That keeps long chains from hitting Python's recursion limit.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from typing import Any
 
 
@@ -93,7 +94,10 @@ class _Junction(Logex):
         return rest[0] if len(rest) == 1 else type(self)(*rest)
 
     def __call__(self, value: object) -> bool:
-        return _evaluate(self, value)
+        return _compiled(self)(value)
+
+    def __getstate__(self) -> dict[str, Any]:
+        return _without_compiled(self)
 
     def __repr__(self) -> str:
         return _render(self)
@@ -123,7 +127,10 @@ class Not(Logex):
         self._inner = inner
 
     def __call__(self, value: object) -> bool:
-        return _evaluate(self, value)
+        return _compiled(self)(value)
+
+    def __getstate__(self) -> dict[str, Any]:
+        return _without_compiled(self)
 
     def __invert__(self) -> Logex:
         return self._inner  # ~~x is x
@@ -189,6 +196,75 @@ def _evaluate(root: Logex, value: object) -> bool:
             stack.append([child, 0, start(child)])
         else:
             returned = bool(child(value))
+
+
+# Speed: the first call on a tree turns it into nested plain functions, which
+# are cached on the node (`_fn`) and run far faster than the explicit stack.
+# Calling them recurses once per level, so a tree deeper than _COMPILE_DEPTH
+# keeps using the stack evaluator. A node's parts never change after it's
+# built, so the cache can't go stale.
+
+_COMPILE_DEPTH = 200
+
+
+class _TooDeep(Exception):
+    pass
+
+
+def _compiled(node: Logex) -> Callable[[object], bool]:
+    fn: Callable[[object], bool] | None = node.__dict__.get("_fn")
+    if fn is None:
+        try:
+            fn = _compile(node, 0)
+        except _TooDeep:
+            def fn(value: object) -> bool:
+                return _evaluate(node, value)
+        node.__dict__["_fn"] = fn
+    return fn
+
+
+def _without_compiled(node: Logex) -> dict[str, Any]:
+    # The cached functions are closures, which can't be pickled or copied
+    state = dict(node.__dict__)
+    state.pop("_fn", None)
+    return state
+
+
+def _compile(node: Logex, depth: int) -> Callable[[object], bool]:
+    if not _walks(node, "__call__"):
+        return node.__call__  # a leaf (or a subclass with its own __call__)
+    if depth > _COMPILE_DEPTH:
+        raise _TooDeep
+    fns = tuple(_compile(child, depth + 1) for child in _children(node))
+    kind = _kind(node)
+    if kind is Not:
+        inner = fns[0]
+
+        def not_(value: object) -> bool:
+            return not inner(value)
+        return not_
+    if kind is And:
+        def and_(value: object) -> bool:
+            for f in fns:  # noqa: SIM110 - a loop is faster than all() over a generator
+                if not f(value):
+                    return False
+            return True
+        return and_
+    if kind is Or:
+        def or_(value: object) -> bool:
+            for f in fns:  # noqa: SIM110 - a loop is faster than any() over a generator
+                if f(value):
+                    return True
+            return False
+        return or_
+
+    def xor_(value: object) -> bool:  # true when an odd number of parts match
+        result = False
+        for f in fns:
+            if f(value):
+                result = not result
+        return result
+    return xor_
 
 
 def _kind(node: Logex) -> type:
