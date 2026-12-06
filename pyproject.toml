@@ -29,11 +29,6 @@ pandas = ["numpy", "pandas"]
 test = ["pytest"]
 dev = ["volve[test]", "ruff", "mypy", "build"]
 
-[tool.pytest.ini_options]
-pythonpath = ["src"]
-testpaths = ["test"]  # not mutants/, which mutmut fills with copies
-
-
 [tool.ruff]
 line-length = 120
 # Notebook-style scratch files, run cell by cell; not importable modules
@@ -59,3 +54,13 @@ ignore = [
 files = ["src/volve"]
 python_version = "3.11"
 warn_redundant_casts = true
+
+[[tool.mypy.overrides]]
+# FIRE (#5, #7) isn't type-annotated yet; drop this once it is
+module = ["volve.fire", "volve.fire.*"]
+ignore_errors = true
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["test"]  # not mutants/, which mutmut fills with copies
+
