@@ -1,6 +1,8 @@
 import pytest
 
-from volve import Logex, Nom
+from volve import Logex, Nom, Pod
+from volve.air.logex import And, Not
+from volve.air.nom import NomPod
 
 _ = Nom()
 
@@ -122,3 +124,50 @@ def test_errors_in_custom_pod_closures_stay_visible():
         1 == broken
     # Built-in comparisons still treat incomparable values as no match
     assert not ("a" == (_ < 5))
+
+
+# --- deep mixed trees, ~~ and FIRE's binary view ---------------------------
+
+def test_deeply_nested_mixed_junctions_dont_recurse():
+    p = _ > 0
+    for i in range(5000):
+        p = (p & (_ > -i)) if i % 2 else (p | (_ < -10**9))
+    assert 5 == p and not (-5 == p)
+    assert repr(p).startswith("((((")
+
+
+def test_many_stacked_nots():
+    p = _ > 0
+    for _i in range(5001):
+        p = Not(p)  # built directly, as ~ would cancel them out
+    assert -1 == p and not (1 == p)
+    assert repr(p).count("~") == 5001
+
+
+def test_double_negation_cancels():
+    p = _ > 0
+    assert ~~p is p
+
+
+def test_xor_and_short_circuit_through_the_walker():
+    calls = []
+    spy = Pod(lambda v: calls.append(v) or True, "spy")
+    assert 1 == ((_ < 5) | spy) and calls == []
+    assert not (9 == ((_ < 5) & spy)) and calls == []
+    assert 1 == ((_ > 0) ^ (_ > 5) ^ (_ > 10))
+    assert not (7 == ((_ > 0) ^ (_ > 5) ^ (_ > 10)))
+
+
+def test_binary_view_of_junctions():
+    a, b, c = _ > 1, _ > 2, _ > 3
+    j = a & b & c
+    assert j._left is a and isinstance(j._right, And) and j._right._parts == (b, c)
+    assert (a | b)._right is b
+
+
+def test_nom_builds_nompods_with_op_and_operand():
+    for pod, op in [(_ < 5, "<"), (_ <= 5, "<="), (_ > 5, ">"), (_ >= 5, ">="),
+                    (_ == 5, "=="), (_ != 5, "!=")]:
+        assert isinstance(pod, NomPod) and (pod.op, pod.operand) == (op, 5)
+        copy = pod.copy()
+        assert (copy.op, copy.operand) == (op, 5) and copy(5) == pod(5)

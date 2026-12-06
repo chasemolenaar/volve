@@ -90,3 +90,10 @@ def test_import_prints_nothing():
     with contextlib.redirect_stdout(buffer):
         importlib.reload(tree_unpack)
     assert buffer.getvalue() == ""
+
+
+def test_tuples_are_walked_like_lists():
+    data = {"t": (1, [2, ()])}
+    assert [*+Tree(data)] == [("t", 0), ("t", 1, 0), ("t", 1, 1)]
+    assert [*-Tree(data)] == [1, 2, ()]
+    assert MultiDimensional(data)[[*+Tree(data)]] == [*-Tree(data)]

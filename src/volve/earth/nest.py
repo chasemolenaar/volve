@@ -15,7 +15,14 @@ the ones in test/data/trees.py (examples are in examples/nest.py)
     J['item', :, 'name']                 # slice fans out (on a dict: over its values)
     J['item', :, ['name', ('a', 'b')]]   # list = parallel picks
     J['item', _['score'] >= 50, 'name']  # filter: on a list keeps matching elements
+    J['item', _['spent'] > _['budget']]  # a filter can compare two fields of one element
+    J[('item', 0), 'name']               # a tuple inside the path is spliced in: J['item', 0, 'name']
+
+A filter on a single value (a dict, say) keeps or drops that value. To filter
+the values of a dict, slice it first: J[:, _['score'] >= 50].
 """
+
+import operator
 
 # TODO: Make _ be a universal lambda instance
 # lambda x: x + 2 <=> _ + 2 <=> {_: _+2}
@@ -33,41 +40,65 @@ class Indexer:
 class IndexPath:
     """A path into nested data, optionally with a condition on the value found there.
 
-    Comparisons build a filter: `_['age'] >= 18`. Use `.contains(item)` for
-    membership, because Python coerces the result of `in` to a bool.
+    Comparisons build a filter: `_['age'] >= 18`. The other side can be another
+    path, which is looked up in the same element: `_['spent'] > _['budget']`.
+    Use `.contains(item)` for membership, because Python coerces the result of
+    `in` to a bool. Paths extend by indexing: `_['a']['b']` is `_['a', 'b']`.
     """
     # Defining __eq__ removes the default hash, and the examples use paths as dict keys
     __hash__ = object.__hash__
 
-    def __init__(self, path, condition=None, desc=None):
+    def __init__(self, path, op=None, operand=None, desc=None):
         self.path = path
-        self.condition = condition
+        self.op = op            # op(value, operand) -> bool, or None for a plain path
+        self.operand = operand  # a value, or an IndexPath resolved against the same element
         self._desc = desc
 
-    def _where(self, condition, desc):
-        return IndexPath(self.path, condition=condition, desc=desc)
+    @property
+    def condition(self):
+        """The filter as a one-argument function (None for a plain path).
+
+        Only available when the other side is a value, not another path."""
+        if self.op is None:
+            return None
+        if isinstance(self.operand, IndexPath):
+            raise TypeError(f"{self!r} compares two paths; it needs an element to look both up in")
+        op, operand = self.op, self.operand
+        return lambda x: op(x, operand)
+
+    def _where(self, op, other, symbol):
+        if self.op is not None:
+            raise TypeError(f"{self!r} already has a condition; combine filters by "
+                            "applying them one after another, e.g. J[:, f1, f2]")
+        if isinstance(other, IndexPath) and other.op is not None:
+            raise TypeError(f"Cannot compare a path with the filter {other!r}")
+        return IndexPath(self.path, op, other, f"{symbol} {other!r}")
+
+    def __getitem__(self, more):
+        if self.op is not None:
+            raise TypeError(f"Cannot index into the filter {self!r}; index the path first")
+        return IndexPath(self.path + (more if isinstance(more, tuple) else (more,)))
 
     def __eq__(self, other):  # type: ignore[override]
-        # Return a new IndexPath with a condition
-        return self._where(lambda x: x == other, f"== {other!r}")
+        return self._where(operator.eq, other, "==")
 
     def __ne__(self, other):  # type: ignore[override]
-        return self._where(lambda x: x != other, f"!= {other!r}")
+        return self._where(operator.ne, other, "!=")
 
     def __lt__(self, other):
-        return self._where(lambda x: x < other, f"< {other!r}")
+        return self._where(operator.lt, other, "<")
 
     def __le__(self, other):
-        return self._where(lambda x: x <= other, f"<= {other!r}")
+        return self._where(operator.le, other, "<=")
 
     def __gt__(self, other):
-        return self._where(lambda x: x > other, f"> {other!r}")
+        return self._where(operator.gt, other, ">")
 
     def __ge__(self, other):
-        return self._where(lambda x: x >= other, f">= {other!r}")
+        return self._where(operator.ge, other, ">=")
 
     def contains(self, item):
-        return self._where(lambda x: item in x, f"contains {item!r}")
+        return self._where(_contains, item, "contains")
 
     def __bool__(self):
         raise TypeError(
@@ -80,6 +111,9 @@ class IndexPath:
         path = ", ".join(repr(p) for p in self.path)
         return f"_[{path}]" + (f" {self._desc}" if self._desc else "")
 
+
+def _contains(container, item):
+    return item in container
 
 
 _ = Indexer()
@@ -128,12 +162,18 @@ class MultiDimensional:
 
             # List of keys/indices: parallel picks; a tuple is a deep path
             if isinstance(head, list):
+                for h in head:
+                    if isinstance(h, IndexPath) and h.op is not None:
+                        raise TypeError(
+                            f"The filter {h!r} can't be one of several parallel picks, because "
+                            "picks keep their positions. Filter first, then pick: "
+                            "J[:, _['b'] > 2, ['a', 'b']]")
                 return [self._out(self._get(data, (h if isinstance(h, tuple) else (h,)) + rest))
                         for h in head]
 
             if isinstance(head, IndexPath):
                 # Plain IndexPath: deep index along its path
-                if head.condition is None:
+                if head.op is None:
                     data = self._get(data, head.path)
                     continue
                 # Filter on a list: keep matching elements
@@ -177,8 +217,14 @@ class MultiDimensional:
         value = self._get(data, index_path.path)
         if value is _MISSING or value is _SKIP:
             return False
+        operand = index_path.operand
+        if isinstance(operand, IndexPath):
+            # Path against path: look the other side up in the same element
+            operand = self._get(data, operand.path)
+            if operand is _MISSING or operand is _SKIP:
+                return False
         try:
-            return bool(index_path.condition(value))
+            return bool(index_path.op(value, operand))
         except (KeyError, IndexError, TypeError):
             return False
 

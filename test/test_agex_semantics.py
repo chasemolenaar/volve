@@ -200,3 +200,29 @@ def test_spliced_wildcards_always_match_fully(seed):
     if not pattern or rng.random() < 0.5:
         pattern.append(...)
     assert (Agex(pattern) == data)() == [True] * len(data)
+
+
+# --- non-sequences, `!=` and strings ---------------------------------------
+
+@pytest.mark.parametrize("other", [5, None, {"a": 1}, iter([1, 2]), "ab", b"ab"])
+def test_a_non_sequence_never_fits(other):
+    result = Agex([1, ...]) == other
+    assert isinstance(result, AgexResult) and result.fits is False and not result
+    assert (Agex([1, ...]) != other)  # ...and is therefore "not a match"
+
+
+def test_ne_as_bool_is_not_eq():
+    cases = [([1, 2], [1, 3]), ([1, 2], [1, 2]), ([1, 2], [1]), ([o], [None]),
+             ([1, ...], []), ([...], []), ([], [])]
+    for pattern, items in cases:
+        eq, ne = Agex(pattern) == items, Agex(pattern) != items
+        assert bool(ne) is (not bool(eq)), (pattern, items)
+        assert ne() == [not v for v in eq()]
+        assert bool(~ne) is bool(eq) and (~ne)() == eq()
+
+
+def test_strings_are_single_values_at_every_level():
+    assert not (Agex(["a", "b"]) == "ab")
+    assert not (Agex([["a", "b"]]) == ["ab"])
+    assert Agex(["ab"]) == ["ab"]
+    assert Agex([o, "r", ...]) == list("crane")  # match characters explicitly

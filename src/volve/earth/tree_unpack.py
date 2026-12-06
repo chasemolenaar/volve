@@ -5,7 +5,7 @@
 
 data[[*+data]] === [*-data]
 
-Empty dicts and lists count as leaves, so no part of the tree is lost:
+Empty dicts, lists and tuples count as leaves, so no part of the tree is lost:
 the paths and leaves are enough to rebuild it. Both walks use an explicit
 stack instead of recursion, so very deep data works.
 """
@@ -26,10 +26,12 @@ class MinusTree(Tree):
     def __iter__(self):       return iter(star_minus(self.data))
 
 def _children(node):
-    """(key, child) pairs of a non-empty dict or list; None for a leaf."""
+    """(key, child) pairs of a non-empty dict, list or tuple; None for a leaf.
+
+    Tuples are walked like lists, as MultiDimensional indexes into them."""
     match node:
         case dict() if node: return list(node.items())
-        case list() if node: return list(enumerate(node))
+        case list() | tuple() if node: return list(enumerate(node))
         case _:              return None
 
 def _walk(data, prev=()):

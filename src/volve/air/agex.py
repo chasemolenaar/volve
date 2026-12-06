@@ -7,6 +7,13 @@
 `==` returns an AgexResult (an Agex of bools, one per item). Call it, `result()`,
 for a plain list. As a bool it answers "did every item match?". When the items
 cannot fit the pattern's shape, every item is False and `result.fits` is False.
+Anything that isn't a sequence (a number, a dict, an iterator) doesn't fit.
+
+`!=` gives the item-wise negation, and as a bool it answers "was it not a full
+match?", so `if pattern != items:` is always `not (pattern == items)`.
+
+Strings are single values, as they are in MultiDimensional: `Agex(['a', 'b'])`
+does not match `'ab'`. Match the characters with `Agex([...]) == list(word)`.
 """
 
 from itertools import groupby
@@ -14,8 +21,11 @@ from itertools import groupby
 from .oh import o
 
 
+_ATOMIC = (str, bytes, bytearray, dict)  # indexable, but matched as single values
+
+
 def _is_sequence(obj) -> bool:
-    return hasattr(obj, "__len__") and hasattr(obj, "__getitem__") and not isinstance(obj, dict)
+    return hasattr(obj, "__len__") and hasattr(obj, "__getitem__") and not isinstance(obj, _ATOMIC)
 
 
 def _match_item(pattern, item) -> bool:
@@ -40,7 +50,7 @@ class Agex:
             other = other.obj
 
         if not _is_sequence(other):
-            return NotImplemented
+            return AgexResult([], fits=False)
 
         # Variable-length wildcards first, so a pattern mixing `o` and `...` works
         if any(ob is ... for ob in self.obj):
@@ -129,19 +139,22 @@ class AgexResult(Agex):
 
     bool(result) is True only if the items fit the pattern and every item matched,
     so `if pattern == items:` and `items in [pattern]` behave as expected.
+    The result of `!=` is True as a bool when that is not the case.
     """
-    def __init__(self, obj, fits=True):
+    def __init__(self, obj, fits=True, negated=False):
         super().__init__(obj)
         self.fits = fits
+        self.negated = negated  # True for the result of `!=` (or `~`)
 
     def __bool__(self):
+        if self.negated:  # "not a full match"
+            return not self.fits or any(self.obj)
         return self.fits and all(self.obj)
 
     def __invert__(self):
-        # Item-wise negation; when the pattern doesn't fit, every item is a mismatch
-        if not self.fits:
-            return AgexResult([True] * len(self.obj))
-        return AgexResult([not v for v in self.obj])
+        # Item-wise negation. When the pattern doesn't fit, every item was a
+        # mismatch, so every negated item is True.
+        return AgexResult([not v for v in self.obj], fits=self.fits, negated=not self.negated)
 
     def __repr__(self):
         return f"{self.obj!r}" if self.fits else f"{self.obj!r} (pattern does not fit)"

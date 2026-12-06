@@ -8,17 +8,35 @@ import operator
 from .pod import Pod
 from .logex import Logex
 
+_OPERATORS = {
+    "<": operator.lt, ">": operator.gt, "<=": operator.le,
+    ">=": operator.ge, "==": operator.eq, "!=": operator.ne,
+}
 
-def _comparison(op, symbol: str, other) -> Logex:
-    """Pod for `_ <symbol> other`. A value that can't be compared (e.g. 'a' < 5)
-    does not match. Only these built-in comparisons hide TypeError: errors in a
-    hand-written Pod closure still propagate."""
-    def clo(value):
-        try:
-            return op(value, other)
-        except TypeError:
-            return False
-    return Pod(clo, f"_ {symbol} {other!r}")
+
+class NomPod(Pod):
+    """A Pod built by a Nom, which also remembers its operator and operand.
+
+    It behaves like a Pod. The `op` and `operand` attributes let other code
+    (FIRE, in #5) read the comparison instead of only being able to call it.
+    A value that can't be compared (e.g. 'a' < 5) does not match. Only these
+    built-in comparisons hide TypeError: errors in a hand-written Pod
+    closure still propagate.
+    """
+    def __init__(self, op: str, operand: object) -> None:
+        compare = _OPERATORS[op]
+
+        def clo(value):
+            try:
+                return compare(value, operand)
+            except TypeError:
+                return False
+
+        super().__init__(clo, f"_ {op} {operand!r}")
+        self.op, self.operand = op, operand
+
+    def copy(self) -> Logex:
+        return NomPod(self.op, self.operand)
 
 
 class Nom:
@@ -33,22 +51,22 @@ class Nom:
     __hash__ = object.__hash__
 
     def __lt__(self, other) -> Logex:
-        return _comparison(operator.lt, "<", other)
+        return NomPod("<", other)
 
     def __gt__(self, other) -> Logex:
-        return _comparison(operator.gt, ">", other)
+        return NomPod(">", other)
 
     def __le__(self, other) -> Logex:
-        return _comparison(operator.le, "<=", other)
+        return NomPod("<=", other)
 
     def __ge__(self, other) -> Logex:
-        return _comparison(operator.ge, ">=", other)
+        return NomPod(">=", other)
 
     def __eq__(self, other) -> Logex:  # type: ignore[override]
-        return _comparison(operator.eq, "==", other)
+        return NomPod("==", other)
 
     def __ne__(self, other) -> Logex:  # type: ignore[override]
-        return _comparison(operator.ne, "!=", other)
+        return NomPod("!=", other)
 
     def __repr__(self) -> str:
         return "_"

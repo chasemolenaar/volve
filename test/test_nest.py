@@ -164,3 +164,51 @@ def test_cube_fixtures(trees):
     assert MultiDimensional(trees["cube4"])[0, 0, ::-1] == [4, 3, 2, 1]
     assert MultiDimensional(trees["tessaract2"])[:, :, 0, 1] == [[2, 6], [10, 14]]
     assert isinstance(_["x"], IndexPath)
+
+
+# --- path against path, chaining, picks, tuples ----------------------------
+
+PAIRS = [{"a": 1, "b": 1}, {"a": 2, "b": 3}, {"a": None}, {"b": 4}, {"a": 5, "b": 4}]
+
+
+def test_a_filter_can_compare_two_fields():
+    M = MultiDimensional(PAIRS)
+    assert M[_["a"] == _["b"], "a"] == [1]
+    assert M[_["a"] < _["b"], "a"] == [2]
+    assert M[_["a"] != _["b"], "a"] == [2, 5]  # rows missing either side never match
+    assert MultiDimensional({"x": {"y": 3}, "z": 3})[_["x", "y"] == _["z"], "z"] == 3
+
+
+def test_comparing_with_a_filter_or_refiltering_raises():
+    with pytest.raises(TypeError):
+        _["a"] == (_["b"] > 1)
+    with pytest.raises(TypeError):
+        (_["a"] > 1) < 5
+    with pytest.raises(TypeError):
+        (_["a"] == _["b"]).condition
+
+
+def test_paths_chain_by_indexing():
+    assert _["a"]["b", 0].path == ("a", "b", 0)
+    assert MultiDimensional(DATA)[_["a"]["b"]] == 1
+    with pytest.raises(TypeError):
+        (_["a"] > 1)["b"]
+
+
+def test_a_filter_inside_parallel_picks_raises():
+    with pytest.raises(TypeError, match="Filter first"):
+        MultiDimensional(PAIRS)[:, ["a", _["b"] > 2]]
+    assert MultiDimensional(PAIRS)[_["b"] > 2, ["a", "b"]] == [[2, 3], [None, 4], [5, 4]]
+
+
+def test_a_tuple_inside_a_path_is_spliced_in():
+    M = MultiDimensional(DATA)
+    assert M[("rows", 0), "name"] == "A"
+    assert M[("rows", slice(None)), "name"] == ["A", "B", "C"]
+    assert MultiDimensional({("a", "b"): 1})[("a", "b"),] == 1  # a stored tuple key wins
+
+
+def test_filtering_a_dict_keeps_or_drops_it_slice_to_filter_its_values():
+    G = MultiDimensional({"q": {"score": 7}, "t": {"score": 90}})
+    assert G[_["score"] > 10] is None
+    assert G[:, _["score"] > 10] == [{"score": 90}]
