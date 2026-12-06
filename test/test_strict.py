@@ -59,3 +59,9 @@ def test_strict_keeps_stored_none_and_filtered_single_values():
     J = MultiDimensional({"a": None, "d": {"x": 1}}, strict=True)
     assert J["a"] is None                       # stored, not missing
     assert J["d", path["x"] > 5] is None        # a filter dropped it: not an error
+
+
+def test_strict_is_keyword_only():
+    with pytest.raises(TypeError):
+        MultiDimensional({}, None, True)
+    assert MultiDimensional({}, strict=True).strict is True

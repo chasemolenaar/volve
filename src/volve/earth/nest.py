@@ -178,7 +178,7 @@ class MultiDimensional:
     as `'a' < 5`, raises TypeError. Use it when every path should exist, for
     example to catch a misspelled key; leave it off for data with optional fields.
     """
-    def __init__(self, data: object, missing: object = None, strict: bool = False) -> None:
+    def __init__(self, data: object, missing: object = None, *, strict: bool = False) -> None:
         self.data = data
         self.missing = missing
         self.strict = strict
