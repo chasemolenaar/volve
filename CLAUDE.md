@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-`volve` is an early-stage (v0.0.1) Python query library (requires Python >=3.11; deps: numpy, pandas) that aims to unify query styles from SQL/Pandas, Datalog/Prolog, Cypher, JMESPath, Egison and APL through operator overloading. Most of the design lives in `docs/` and is ahead of the implementation. Expect placeholder code and exploratory work in progress. New work lands on `dev`, which is merged into `main` in batches.
+`volve` is an early-stage (v0.0.1) Python query library (requires Python >=3.11; no runtime dependencies, numpy and pandas are optional) that aims to unify query styles from SQL/Pandas, Datalog/Prolog, Cypher, JMESPath, Egison and APL through operator overloading. Most of the design lives in `docs/` and is ahead of the implementation. Expect placeholder code and exploratory work in progress. New work lands on `dev`, which is merged into `main` in batches.
 
 ## Build / test
 
