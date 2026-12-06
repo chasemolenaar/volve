@@ -13,6 +13,15 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - Notebook-style scratch files with `#%%` cells are meant to be run interactively (VS Code / Jupyter). They are not importable modules: `docs/*.py` and `notebooks/*.py` (`regex.py`, `keyword_bool.py`, which still use `eval`). Keep scratch code out of `src/`, which is what ships.
 - Python 3.14 defers annotation evaluation, so it won't catch forward-reference errors that 3.11–3.13 raise. Use `from __future__ import annotations` in modules with self-referencing type hints.
 
+## Pull requests
+
+The maintainers review slowly and are still settling the architecture, so keep pull requests small:
+- One PR does one thing in one domain: a code fix, a feature, docs, tests, or tooling (build, lint, CI, `.gitignore`). If a change touches more than one domain, split it into separate PRs. Never bundle many unrelated fixes into one PR.
+- A PR should be reviewable in one sitting. Several small PRs beat one large one, even if they arrive together.
+- Don't slip unrelated cleanups into a PR; open another one.
+- If a PR needs another unmerged PR, branch from that PR's branch (PRs to this repo target `dev`, so the earlier commits show in the diff) and start the description with "Depends on #N; only the last commit(s) are new", naming the commits.
+- Big design questions (what `_` means, strict vs lenient missing keys, and so on) go in an issue, not a PR.
+
 ## Architecture: the "elements"
 
 `docs/specs.py` sets out the organizing idea: four "elemental" query approaches, each meant to become a subpackage, all interoperating:
