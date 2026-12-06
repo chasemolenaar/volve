@@ -27,6 +27,16 @@ def test_the_first_fitting_placement_is_not_always_the_right_one():
     assert bool(Agex([..., FIVE_OR_NONE, ...]) == [5, None])
 
 
+def test_a_reachable_spot_inside_a_skipped_stretch_is_kept():
+    # After placing a piece, the pass jumps ahead; a spot it jumps over can still be
+    # where the next ... starts. Found by fuzzing: forgetting that spot gives False.
+    pattern = [..., FIVE_OR_NONE, ..., FIVE_OR_NONE, ...]
+    data = [5, 1, 5, 5, None, 5, None]
+    assert Agex(pattern).fullmatch(data) is True
+    assert bool(Agex(pattern) == data) is True
+    assert Agex([..., FIVE_OR_NONE, ..., None, ...]).fullmatch([5, None, 5])
+
+
 def random_pattern(rng):
     choices = [0, 1, 2, None, o, o, ..., ..., _ > 0, FIVE_OR_NONE, 5]
     return [rng.choice(choices) for _i in range(rng.randint(1, 7))]
