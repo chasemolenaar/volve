@@ -1,0 +1,4 @@
+# Ship what the tests need in the source archive, so they run from it
+graft test
+graft examples
+global-exclude __pycache__ *.py[cod]

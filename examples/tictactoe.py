@@ -1,24 +1,42 @@
+"""Tic-tac-toe with volve.
+
+Planned syntax, not implemented yet (kept here as notes):
+
+    from agex import volve
+
+    volve([1, 2, 3]) == [1, o, 3]
+
+    Volve |= list
+    list |= Volve
+
+    1 in Volve
+
+    Volve in [1, 2, 3]
+
+    A = Volve(1)
+    A in [1, 2, 3]   # True (because A == 1)
+
+    [1, o] in [1, 2, 3]
+
+
+    Volve([o, o, o]) in [['-', 'x', '-'], ['x', 'x', 'o'], ['o', 'o', 'x']]
+
+    Custom([['x'],['x'],['x']]) in [['x', 'x', '-'], ['x', '-', 'o'], ['x', 'o', 'x']]
+"""
 #%%
-from agex import volve
+# What works today: Agex finds a line of three
+from volve import Agex, MultiDimensional
 
-volve([1, 2, 3]) == [1, o, 3]
+def winner(board):
+    B = MultiDimensional(board)
+    lines = [*board, *(B[:, c] for c in range(3)),
+             [board[i][i] for i in range(3)], [board[i][2 - i] for i in range(3)]]
+    for player in 'xo':
+        if any(Agex([player] * 3) == line for line in lines):
+            return player
+    return None
 
-Volve |= list
-list |= Volve
-
-1 in Volve
-
-Volve in [1, 2, 3]
-
-A = Volve(1)
-A in [1, 2, 3]   # True (because A == 1)
-
-[1, o] in [1, 2, 3]
-
-
-Volve([o, o, o]) in [['-', 'x', '-'], ['x', 'x', 'o'], ['o', 'o', 'x']]
-
-Custom([['x'],['x'],['x']]) in [['x', 'x', '-'], ['x', '-', 'o'], ['x', 'o', 'x']]
+print(winner([['x', 'x', '-'], ['x', '-', 'o'], ['x', 'o', 'x']]))  # x
 
 #%%
 

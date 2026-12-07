@@ -1,41 +1,79 @@
-# AGEX
+"""Agex (array expressions): regex-like patterns over lists.
 
+    Agex([1, o, 3]) == [1, 2, 3]          # o   : any one non-None item
+    Agex([1, ..., 7]) == [1, 2, 3, 7]     # ... : a run of zero or more non-None items
+    Agex([[1, ...], o]) == [[1, 2], 5]    # patterns nest inside lists and tuples
+
+`==` returns an AgexResult (an Agex of bools, one per item). Call it, `result()`,
+for a plain list. As a bool it answers "did every item match?". When the items
+cannot fit the pattern's shape, every item is False and `result.fits` is False.
+Anything that isn't a sequence (a number, a dict, an iterator) doesn't fit.
+
+`!=` gives the item-wise negation, and as a bool it answers "was it not a full
+match?", so `if pattern != items:` is always `not (pattern == items)`.
+
+Strings are single values, as they are in MultiDimensional: `Agex(['a', 'b'])`
+does not match `'ab'`. Match the characters with `Agex([...]) == list(word)`.
+"""
+
+from collections.abc import Mapping, Set
 from itertools import groupby
-from .oh import Oh, o
+
+from .._sequence import ATOMIC, is_sequence as _is_sequence
+from .oh import o
+
+
+def _match_item(pattern, item) -> bool:
+    """One pattern element against one item; sequence patterns match recursively,
+    so a nested list pattern can match a nested numpy array (and vice versa)."""
+    if _is_sequence(pattern):
+        return _is_sequence(item) and bool(Agex(pattern) == item)
+    return bool(pattern == item)
 
 
 class Agex:
+    # numpy and pandas would otherwise compare `array == agex` element by element
+    # themselves. These make them return NotImplemented, so Python asks Agex.
+    __array_ufunc__ = None
+    __pandas_priority__ = 5000
+
     def __init__(self, obj):
-        self.obj = obj
+        if isinstance(obj, (*ATOMIC, Mapping, Set)):
+            hint = " For the characters of a string use Agex(list('abc'))." if isinstance(obj, ATOMIC) else ""
+            raise TypeError(f"Agex takes a list of pattern items, not a {type(obj).__name__}.{hint}")
+        self.obj = list(obj)  # copy, so later changes to the caller's list don't leak in
 
     def __call__(self, *args, **kwargs):
-        if not args and not kwargs:
-            # TODO: for nested Ages; Agex containing Digex
-            return [i for i in self.obj]
+        if args or kwargs:
+            raise TypeError("Agex() takes no arguments; call it with () to get a plain list")
+        # TODO: for nested Ages; Agex containing Digex
+        return list(self.obj)
 
     def __eq__(self, other):
         if isinstance(other, Agex):
-            return self.obj == other.obj
+            other = other.obj
 
-        elif isinstance(other, Oh):
-            return self.obj is not None
+        if not _is_sequence(other):
+            return AgexResult([], fits=False)
+        other = list(other)  # positions, not labels (a pandas Series indexes by label)
 
-        elif any(ob is o for ob in self.obj):
-            return Agex([ob1 == ob2 for ob1, ob2 in zip(self.obj, other)])
-
-        elif any(ob is ... for ob in self.obj):
+        # Variable-length wildcards first, so a pattern mixing `o` and `...` works
+        if any(ob is ... for ob in self.obj):
             return self._match_wild(other)
 
-        elif len(self.obj) != len(other):
-            raise ValueError("Lists must have the same length")
+        if len(self.obj) != len(other):
+            return AgexResult([False] * len(other), fits=False)
 
-        else:
-            return NotImplemented
+        return AgexResult([_match_item(p, item) for p, item in zip(self.obj, other)])
 
-        return [ob == item for ob, item in zip(self.obj, other)]
+    def __ne__(self, other):
+        result = self.__eq__(other)
+        if result is NotImplemented:
+            return result
+        return ~result
 
     def _match_wild(self, other):
-        # [1, ..., 4, ..., 7] -> [[1], [4], [7]]
+        # [1, ..., 4, ..., 7] -> head [1], middle [[4]], tail [7]
         pieces = [list(g) for is_ellipsis, g in groupby(self.obj, lambda ob: ob is ...) if not is_ellipsis]
         if self.obj[0] is ...:
             pieces.insert(0, [])
@@ -44,58 +82,84 @@ class Agex:
 
         head, *middle, tail = pieces
         n = len(other)
-        needed = sum(map(len, pieces))
-        if needed > n:
-            raise ValueError(f"Pattern needs at least {needed} items, got {n}")
+        if sum(map(len, pieces)) > n:
+            return AgexResult([False] * n, fits=False)  # too few items for the fixed parts
 
-        lo, hi = len(head), n - len(tail)  # the region the middle pieces and *o's share
+        lo, hi = len(head), n - len(tail)  # the region the middle pieces and ...'s share
         k = len(middle)
 
-        # wild[i] = number of positions in other[:i] that *o would match (non-None)
-        # TODO: just have as a value
+        # wild[i] = number of items in other[:i] that `...` would match (non-None)
         wild = [0]
         for item in other:
             wild.append(wild[-1] + (o == item))
 
-        def piece_score(i, s):
-            return sum(bool(p == other[s + j]) for j, p in enumerate(middle[i]))
-
-        # min space pieces i.. still need
+        # rest[i] = space that middle[i:] still needs
         rest = [0] * (k + 1)
         for i in range(k - 1, -1, -1):
             rest[i] = rest[i + 1] + len(middle[i])
 
-        # best[i][pos]: max Trues from placing middle[i:] somewhere in other[pos:hi]
-        # choice[i][pos]: the start index chosen for middle[i]
-        best = [[0] * (hi + 1) for _ in range(k + 1)]
-        choice = [[None] * (hi + 1) for _ in range(k)]
+        # best[pos] = most Trues from placing middle[i:] somewhere in other[pos:hi]
+        #           = max over start s >= pos of (wild[s] - wild[pos]) + score(i, s) + next_best[s + m]
+        # The -wild[pos] term doesn't depend on s, so scanning s right-to-left with a running
+        # maximum gives every pos in one pass: O(len(other) * len(pattern)) overall.
+        neg = float("-inf")
+        next_best = [neg] * (hi + 1)
         for pos in range(lo, hi + 1):
-            best[k][pos] = wild[hi] - wild[pos]  # everything left goes to *o
+            next_best[pos] = wild[hi] - wild[pos]  # everything left goes to `...`
 
+        choice = [None] * k  # choice[i][pos] = start chosen for middle[i] when free from pos
         for i in range(k - 1, -1, -1):
-            for pos in range(lo, hi - rest[i] + 1):
-                top, top_s = -1, None
-                for s in range(pos, hi - rest[i] + 1):
-                    score = (wild[s] - wild[pos]) + piece_score(i, s) + best[i + 1][s + len(middle[i])]
-                    if score > top:  # strict > keeps the leftmost placement on ties
-                        top, top_s = score, s
-                best[i][pos], choice[i][pos] = top, top_s #type:ignore
+            piece, m = middle[i], len(middle[i])
+            best, pick = [neg] * (hi + 1), [None] * (hi + 1)
+            top, top_s = neg, None
+            for s in range(hi - rest[i], lo - 1, -1):
+                score = sum(_match_item(p, other[s + j]) for j, p in enumerate(piece))
+                value = wild[s] + score + next_best[s + m]
+                if value >= top:  # >= while scanning leftwards keeps the leftmost start on ties
+                    top, top_s = value, s
+                best[s], pick[s] = top - wild[s], top_s
+            next_best, choice[i] = best, pick
 
         # Rebuild the result from the chosen placements
-        result = [o == item for item in other]  # default: covered by *o
+        result = [o == item for item in other]  # default: covered by `...`
         for j, p in enumerate(head):
-            result[j] = p == other[j]
+            result[j] = _match_item(p, other[j])
         for j, p in enumerate(tail):
-            result[hi + j] = p == other[hi + j]
+            result[hi + j] = _match_item(p, other[hi + j])
         pos = lo
         for i in range(k):
-            s = choice[i][pos]
+            s = choice[i][pos]  # type: ignore[index]
             for j, p in enumerate(middle[i]):
-                result[s + j] = p == other[s + j] #type:ignore
-            pos = s + len(middle[i]) #type:ignore
+                result[s + j] = _match_item(p, other[s + j])
+            pos = s + len(middle[i])
 
-        return Agex(result)
+        return AgexResult(result)
 
     def __repr__(self):
         return f"{self.obj!r}"
 
+
+class AgexResult(Agex):
+    """Per-item results of matching an Agex.
+
+    bool(result) is True only if the items fit the pattern and every item matched,
+    so `if pattern == items:` and `items in [pattern]` behave as expected.
+    The result of `!=` is True as a bool when that is not the case.
+    """
+    def __init__(self, obj, fits=True, negated=False):
+        super().__init__(obj)
+        self.fits = fits
+        self.negated = negated  # True for the result of `!=` (or `~`)
+
+    def __bool__(self):
+        if self.negated:  # "not a full match"
+            return not self.fits or any(self.obj)
+        return self.fits and all(self.obj)
+
+    def __invert__(self):
+        # Item-wise negation. When the pattern doesn't fit, every item was a
+        # mismatch, so every negated item is True.
+        return AgexResult([not v for v in self.obj], fits=self.fits, negated=not self.negated)
+
+    def __repr__(self):
+        return f"{self.obj!r}" if self.fits else f"{self.obj!r} (pattern does not fit)"

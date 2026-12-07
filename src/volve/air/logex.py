@@ -2,9 +2,13 @@
 
 Logex is the base class for a tree structure of nodes similar to an AST:
 Logex - Base class for Logex objects
-And   - Composite predicate for binary AND expression (internal/branch node)
-Or    - Composite predicate for binary OR  expression (internal/branch node)
+And   - Composite predicate for an AND of any number of Logexes (internal/branch node)
+Or    - Composite predicate for an OR  of any number of Logexes (internal/branch node)
+Xor   - Composite predicate for an XOR of any number of Logexes (true when an odd number match)
 Not   - Atomic    predicate for unary  NOT expression (internal/branch node)
+
+Chains of the same junction are flattened, so `a & b & c` is one And with three
+parts. That keeps long chains from hitting Python's recursion limit.
 """
 
 # Postpone annotation evaluation: methods inside `Logex` annotate with `Logex`,
@@ -15,7 +19,13 @@ from abc import ABC, abstractmethod
 
 
 class Logex(ABC):
-    """Logex base class"""
+    """Logex base class.
+
+    `value == logex` (or `logex == value`) tests whether value matches.
+    Combine with `&`, `|`, `^` and `~`. The keywords `and`, `or`, `not` and
+    chained comparisons (`18 < _ < 65`) cannot be overloaded, so a Logex
+    refuses to be used as a bool rather than silently dropping a condition.
+    """
     __hash__ = object.__hash__
 
     @abstractmethod
@@ -25,6 +35,14 @@ class Logex(ABC):
     @abstractmethod
     def copy(self) -> Logex:
         pass
+
+    def __bool__(self) -> bool:
+        raise TypeError(
+            f"The truth value of a Logex {self!r} is ambiguous. "
+            "Use `value == logex` to test a value, and `&`, `|`, `^`, `~` "
+            "instead of `and`, `or`, `not` or chained comparisons "
+            "(write `(18 < _) & (_ < 65)`, not `18 < _ < 65`)."
+        )
 
     def __eq__(self, other: object) -> bool:
         if isinstance(other, Logex):
@@ -36,57 +54,163 @@ class Logex(ABC):
             return NotImplemented
         return not self(other)
 
+    # Junctions only combine Logexes. Returning NotImplemented for anything else
+    # makes `(_ > 1) & 5` fail right away with "unsupported operand type(s)".
     def __and__(self, other: Logex) -> Logex:
-        return And(self, other)
+        return And(self, other) if isinstance(other, Logex) else NotImplemented
 
     def __or__(self, other: Logex) -> Logex:
-        return Or(self, other)
+        return Or(self, other) if isinstance(other, Logex) else NotImplemented
+
+    def __xor__(self, other: Logex) -> Logex:
+        return Xor(self, other) if isinstance(other, Logex) else NotImplemented
 
     def __invert__(self) -> Logex:
         return Not(self)
 
 
-class And(Logex):
-    """Binary AND pairing of Logex objects."""
-    def __init__(self, left: Logex, right: Logex) -> None:
-        self._left, self._right = left, right
+class _Junction(Logex):
+    """Shared base for And/Or/Xor: holds a flat tuple of parts."""
+    _symbol = ""
+
+    def __init__(self, *parts: Logex) -> None:
+        flat: list[Logex] = []
+        for part in parts:
+            # Flatten only the same junction type: (a & b) & c -> And(a, b, c)
+            flat.extend(part._parts if isinstance(part, _Junction) and type(part) is type(self) else (part,))
+        self._parts: tuple[Logex, ...] = tuple(flat)
+
+    # Binary view of the parts, for code written against the old two-child nodes
+    # (FIRE reads `_left` / `_right`): And(a, b, c) is a & And(b, c).
+    @property
+    def _left(self) -> Logex:
+        return self._parts[0]
+
+    @property
+    def _right(self) -> Logex:
+        rest = self._parts[1:]
+        return rest[0] if len(rest) == 1 else type(self)(*rest)
 
     def __call__(self, value: object) -> bool:
-        return self._left(value) and self._right(value)
+        return _evaluate(self, value)
 
     def __repr__(self) -> str:
-        return f"{self._left} & {self._right}"
+        return _render(self)
 
     def copy(self) -> Logex:
-        return And(self._left, self._right)
+        return type(self)(*self._parts)
 
 
-class Or(Logex):
-    """Binary OR pairing of Logex objects."""
-    def __init__(self, left, right) -> None:
-        self._left, self._right = left, right
+class And(_Junction):
+    """AND of Logex objects."""
+    _symbol = "&"
 
-    def __call__(self, value: object) -> bool:
-        return self._left(value) or self._right(value)
 
-    def __repr__(self) -> str:
-        return f"{self._left} | {self._right}"
+class Or(_Junction):
+    """OR of Logex objects."""
+    _symbol = "|"
 
-    def copy(self) -> Logex:
-        return Or(self._left, self._right)
+
+class Xor(_Junction):
+    """XOR of Logex objects: true when an odd number of parts match."""
+    _symbol = "^"
 
 
 class Not(Logex):
     """Unary NOT Logex object wrapper."""
-    def __init__(self, inner) -> None:
+    def __init__(self, inner: Logex) -> None:
         self._inner = inner
 
     def __call__(self, value: object) -> bool:
-        return not self._inner(value)
+        return _evaluate(self, value)
+
+    def __invert__(self) -> Logex:
+        return self._inner  # ~~x is x
 
     def __repr__(self) -> str:
-        return f"~{self._inner}"
+        return _render(self)
 
     def copy(self) -> Logex:
         return Not(self._inner)
 
+
+# Evaluation and repr walk the tree with an explicit stack, so a deeply nested
+# mix of &, |, ^ and ~ can't hit Python's recursion limit. A subclass that
+# overrides __call__ or __repr__ is treated as a leaf and asked directly.
+
+def _walks(node: Logex, method: str) -> bool:
+    cls = type(node)
+    if issubclass(cls, _Junction):
+        return getattr(cls, method) is getattr(_Junction, method)
+    if issubclass(cls, Not):
+        return getattr(cls, method) is getattr(Not, method)
+    return False
+
+
+def _children(node: Logex) -> tuple:
+    return node._parts if isinstance(node, _Junction) else (node._inner,)  # type: ignore[attr-defined]
+
+
+_UNSET = object()
+
+
+def _evaluate(root: Logex, value: object) -> bool:
+    # Each frame: [node, index of the next child, running result]
+    def start(node):
+        return {And: True, Or: False}.get(_kind(node), 0)
+
+    stack = [[root, 0, start(root)]]
+    returned = _UNSET
+    while True:
+        frame = stack[-1]
+        node, kind = frame[0], _kind(frame[0])
+        if returned is not _UNSET:
+            r, returned = returned, _UNSET
+            if kind is Not:
+                frame[2], frame[1] = not r, 1
+            elif kind is And or kind is Or:  # short-circuits below
+                frame[2] = r
+            else:
+                frame[2] ^= r
+        children = _children(node)
+        done = frame[1] == len(children) or (kind is And and not frame[2]) or (kind is Or and frame[2])
+        if done:
+            returned = bool(frame[2])
+            stack.pop()
+            if not stack:
+                return returned
+            continue
+        child = children[frame[1]]
+        frame[1] += 1
+        if _walks(child, "__call__"):
+            stack.append([child, 0, start(child)])
+        else:
+            returned = bool(child(value))
+
+
+def _kind(node: Logex) -> type:
+    for kind in (And, Or, Xor, Not):
+        if isinstance(node, kind):
+            return kind
+    raise TypeError(node)  # pragma: no cover
+
+
+def _render(root: Logex) -> str:
+    # Post-order: render children first, then join them
+    out: list[str] = []
+    stack: list[tuple[Logex, bool]] = [(root, False)]
+    while stack:
+        node, expanded = stack.pop()
+        if not _walks(node, "__repr__"):
+            out.append(repr(node))
+        elif not expanded:
+            stack.append((node, True))
+            stack.extend((child, False) for child in reversed(_children(node)))
+        else:
+            n = len(_children(node))
+            parts, out[-n:] = out[-n:], []
+            if isinstance(node, Not):
+                out.append(f"~{parts[0]}")
+            else:
+                out.append("(" + f" {node._symbol} ".join(parts) + ")")  # type: ignore[attr-defined]
+    return out[0]
