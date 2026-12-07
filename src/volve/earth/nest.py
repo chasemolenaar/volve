@@ -29,7 +29,6 @@ the values of a dict, slice it first: J[:, _['score'] >= 50].
 from __future__ import annotations
 
 import operator
-import reprlib
 from collections.abc import Callable, Iterable
 from typing import Any
 
@@ -70,7 +69,6 @@ class IndexPath:
         self.path = path
         self.op = op            # op(value, operand) -> bool, or None for a plain path
         self.operand = operand  # a value, or an IndexPath resolved against the same element
-        self._plain = _plain_keys(path)  # only keys/indexes: looked up with the fast walk
         self._desc = desc
 
     @property
@@ -137,36 +135,11 @@ def _contains(container: Any, item: object) -> bool:
     return item in container
 
 
-def _plain_keys(keys: tuple[Any, ...]) -> bool:
-    """True if every step is a plain str or int key, with no slices, picks, filters or tuples."""
-    return all(type(k) is str or type(k) is int for k in keys)
-
-
-def _walk_keys(data: Any, keys: tuple[Any, ...]) -> Any:
-    """Follow a path of plain keys; _MISSING if any step isn't there.
-
-    The fast path: what MultiDimensional._get does for plain keys, minus the
-    dispatch on each step's type. Strings are leaves.
-    """
-    for key in keys:
-        if isinstance(data, _LEAF_TYPES):
-            return _MISSING
-        try:
-            data = data[key]
-        except (KeyError, IndexError, TypeError):
-            return _MISSING
-    return data
-
-
 _ = Indexer()
 
 _SKIP = object()     # marks an element removed by a filter
 _MISSING = object()  # marks a key/index that isn't there (distinct from a stored None)
 _LEAF_TYPES = ATOMIC  # indexable, but treated as single values
-
-
-class MissingError(LookupError):
-    """Raised by MultiDimensional(..., strict=True) when a path leads nowhere."""
 
 
 class MultiDimensional:
@@ -175,31 +148,17 @@ class MultiDimensional:
     `missing` is what a missing key/index turns into in results (default None).
     Pass a sentinel to tell missing values apart from stored Nones. Filters
     never match a missing value, so `_['score'] != 50` skips rows with no score.
-
-    With `strict=True`, mistakes raise instead of quietly giving empty results:
-    a missing key or index (including one looked up by a filter) raises
-    MissingError, a LookupError, and a filter comparison that can't run, such
-    as `'a' < 5`, raises TypeError. Use it when every path should exist, for
-    example to catch a misspelled key; leave it off for data with optional fields.
     """
-    def __init__(self, data: object, missing: object = None, *, strict: bool = False) -> None:
+    def __init__(self, data: object, missing: object = None) -> None:
         self.data = data
         self.missing = missing
-        self.strict = strict
 
     def __getitem__(self, indices: object) -> Any:
         path = indices if isinstance(indices, tuple) else (indices,)
-        try:
-            return self._out(self._get(self.data, path))
-        except MissingError as e:
-            raise MissingError(f"J[{', '.join(map(_show, path))}]: {e}") from None
+        return self._out(self._get(self.data, path))
 
     def _out(self, result: object) -> Any:
-        if result is _MISSING:
-            if self.strict:
-                raise MissingError("a key or index on this path doesn't exist (strict=True)")
-            return self.missing
-        return self.missing if result is _SKIP else result
+        return self.missing if result is _MISSING or result is _SKIP else result
 
     def _get(self, data: Any, indices: tuple[Any, ...]) -> Any:
         # Plain keys and spliced tuples are walked in a loop (no recursion), so deep
@@ -272,41 +231,26 @@ class MultiDimensional:
             return _MISSING
 
     def _map(self, items: Iterable[Any], rest: tuple[Any, ...]) -> list[Any]:
-        if _plain_keys(rest):  # the common case, e.g. J[:, 'a', 'b']: no filter can _SKIP
-            if self.strict:
-                return [self._out(_walk_keys(item, rest)) for item in items]
-            missing = self.missing
-            return [missing if r is _MISSING else r for r in (_walk_keys(item, rest) for item in items)]
         results = (self._get(item, rest) for item in items)
         return [self._out(r) for r in results if r is not _SKIP]
 
     def _matches(self, data: Any, index_path: IndexPath) -> bool:
         op = index_path.op
         assert op is not None  # only filters are matched
-        path = index_path.path
-        value = _walk_keys(data, path) if index_path._plain else self._get(data, path)
+        value = self._get(data, index_path.path)
         if value is _MISSING or value is _SKIP:
-            if self.strict and value is _MISSING:
-                raise MissingError(f"the filter {index_path!r} found no value in {_short(data)} (strict=True)")
             return False
         operand = index_path.operand
         if isinstance(operand, IndexPath):
             # Path against path: look the other side up in the same element
-            operand = (_walk_keys(data, operand.path) if operand._plain
-                       else self._get(data, operand.path))
+            operand = self._get(data, operand.path)
             if operand is _MISSING or operand is _SKIP:
-                if self.strict and operand is _MISSING:
-                    raise MissingError(f"the filter {index_path!r} found no value for its right-hand path "
-                                       f"in {_short(data)} (strict=True)")
                 return False
         result = None
         try:
             result = op(value, operand)
             return bool(result)
-        except (KeyError, IndexError, TypeError) as e:
-            if self.strict:
-                raise TypeError(f"the filter {index_path!r} couldn't compare {_short(value)} "
-                                f"(strict=True): {e}") from e
+        except (KeyError, IndexError, TypeError):
             return False  # incomparable, e.g. 'a' < 5, or pandas' NA
         except ValueError:
             if not hasattr(result, "__len__"):
@@ -315,19 +259,6 @@ class MultiDimensional:
                 f"{index_path!r} compared a whole array ({value!r}), which has no single "
                 "truth value. Use .contains(x) for membership, or filter its elements "
                 "with a slice: J[..., 'field', :, _[()] > x]") from None
-
-def _short(value: object) -> str:
-    """A repr of value cut to a readable length, for error messages."""
-    return reprlib.repr(value)
-
-
-def _show(index: object) -> str:
-    """How index is written inside J[...] in error messages: `:` for slice(None)."""
-    if isinstance(index, slice):
-        parts = ["" if p is None else repr(p) for p in (index.start, index.stop, index.step)]
-        return ":".join(parts[:2] if index.step is None else parts)
-    return repr(index)
-
 
 # Consider creating variable width repeated underscores (of _{3,} length)
 # Which create try-except blocks or something like that
