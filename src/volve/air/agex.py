@@ -33,13 +33,6 @@ def _match_item(pattern, item) -> bool:
 
 
 class Agex:
-    """A pattern for a whole list: `Agex([1, o, ..., 9]) == items`.
-
-    Each pattern item matches the item at its position: a plain value must be
-    equal, a Logex must accept it, `o` takes any non-None item, and a nested list
-    or tuple is itself a pattern. `...` matches a run of zero or more non-None
-    items. `==` and `!=` return an AgexResult (see the module docstring).
-    """
     # numpy and pandas would otherwise compare `array == agex` element by element
     # themselves. These make them return NotImplemented, so Python asks Agex.
     __array_ufunc__ = None
@@ -52,7 +45,6 @@ class Agex:
         self.obj = list(obj)  # copy, so later changes to the caller's list don't leak in
 
     def __call__(self, *args, **kwargs):
-        """Return the pattern (or, on an AgexResult, the bools) as a plain list."""
         if args or kwargs:
             raise TypeError("Agex() takes no arguments; call it with () to get a plain list")
         # TODO: for nested Ages; Agex containing Digex

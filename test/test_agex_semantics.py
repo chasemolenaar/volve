@@ -1,7 +1,3 @@
-"""Agex semantics: o, ..., nesting, AgexResult, and the placement of `...`.
-
-The placement tests check the DP against a brute-force search.
-"""
 import itertools
 import random
 import time

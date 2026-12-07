@@ -25,5 +25,4 @@ def is_sequence(obj) -> bool:
 
 
 def is_mapping(obj) -> bool:
-    """Dicts and other Mappings: walked by key, sliced over their values."""
     return isinstance(obj, Mapping)

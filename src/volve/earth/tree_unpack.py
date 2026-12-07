@@ -4,7 +4,7 @@
     [*+tree]   # every path to a leaf, as tuples of keys
     [*-tree]   # every leaf, in the same order
 
-So `MultiDimensional(data)[[*+tree]] == [*-tree]`.
+data[[*+data]] === [*-data]
 
 Empty dicts, lists and tuples count as leaves, so no part of the tree is lost:
 the paths and leaves are enough to rebuild it. Both walks use an explicit
@@ -71,11 +71,9 @@ def _walk(data, prev=()):
         stack.extend((path + (key,), child) for key, child in reversed(children))
 
 def star_plus(data, prev=None):
-    """Every path from the root of `data` to a leaf, each prefixed by `prev`."""
     return [path for path, _leaf in _walk(data, prev or ())]
 
 def star_minus(data):
-    """Every leaf of `data`, in the order star_plus lists their paths."""
     return [leaf for _path, leaf in _walk(data)]
 
 #%%

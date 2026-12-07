@@ -8,7 +8,6 @@
 
 
 class Oh:
-    """The class of `o`. Use the `o` instance; there is only ever one."""
     # Defining __eq__ removes the default hash
     __hash__ = object.__hash__
 
@@ -17,6 +16,9 @@ class Oh:
 
     def __eq__(self, other):
         return other is not None
+
+    def __ne__(self, other):
+        return other is None
 
     def __ne__(self, other):
         return other is None
