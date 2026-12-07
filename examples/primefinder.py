@@ -1,12 +1,9 @@
 def is_even(number):
-  if number % 2 == 0:
-    return True
-  else:
-    return False
+  return number % 2 == 0
 
 # Planned syntax, not implemented yet (kept here as notes):
 PLANNED = r"""
-from volve import _ 
+from volve import _
 
 
 
@@ -23,7 +20,7 @@ filter = (_['age'] >= 18) & (_['status'] == 'active')
 df_with_really_long_name[filter]
 df_us[filter & (_['country'] == 'US')]
 
-[1,2,-2,1] === [2,-2,1,1] 
+[1,2,-2,1] === [2,-2,1,1]
 
 json['items'][i]['name'] == 'item1'
 json['items', :, 'name'] == 'item1'
@@ -31,7 +28,7 @@ json['items', :, 'name'] == 'item1'
 coords = ('items', 0, 'name')
 json[coords] == 'item1'
 
-json['items', :, 'name'] 
+json['items', :, 'name']
 json['items', :, 'name'] == ['item1', 'item2', 'item3']
 
 json['items', [0,1,2], 'name'] == ['item1', 'item2', 'item3']

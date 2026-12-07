@@ -8,9 +8,10 @@ class Oh:
         pass
 
     def __eq__(self, other):
-        if other is not None:
-            return True
-        return False
+        return other is not None
+
+    def __ne__(self, other):
+        return other is None
 
     def __ne__(self, other):
         return other is None

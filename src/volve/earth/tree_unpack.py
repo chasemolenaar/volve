@@ -13,7 +13,6 @@ stack instead of recursion, so very deep data works.
 from collections.abc import Mapping
 
 
-
 class Tree:
     def __init__(self, data): self.data = data
     def __pos__(self):        return PlusTree(self.data)
@@ -72,6 +71,9 @@ def star_minus(data):
 
 #%%
 if __name__ == "__main__":
-    tree = Tree({"hello": [{"x": 10, "y": 11, "z": 12}, {"a": 2, "b": 3}], "goodbye": {"wahooo": [19, 11], "yipeee": [0, 1, 2]}})
+    tree = Tree({
+        "hello": [{"x": 10, "y": 11, "z": 12}, {"a": 2, "b": 3}],
+        "goodbye": {"wahooo": [19, 11], "yipeee": [0, 1, 2]},
+    })
     print([*+tree])  # Returns all paths in the tree
     print([*-tree])  # Returns all leaf values in the tree

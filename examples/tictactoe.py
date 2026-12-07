@@ -27,6 +27,7 @@ Planned syntax, not implemented yet (kept here as notes):
 # What works today: Agex finds a line of three
 from volve import Agex, MultiDimensional
 
+
 def winner(board):
     B = MultiDimensional(board)
     lines = [*board, *(B[:, c] for c in range(3)),

@@ -6,7 +6,7 @@ file_path = 'space_services.json'
 
 # Check if the file exists
 if os.path.exists(file_path):
-    with open(file_path, 'r') as f:
+    with open(file_path) as f:
         space_services = json.load(f)
 else:
     print(f"File '{file_path}' not found.")
