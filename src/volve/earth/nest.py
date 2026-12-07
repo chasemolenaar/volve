@@ -317,10 +317,12 @@ class MultiDimensional:
                 "with a slice: J[..., 'field', :, _[()] > x]") from None
 
 def _short(value: object) -> str:
+    """A repr of value cut to a readable length, for error messages."""
     return reprlib.repr(value)
 
 
 def _show(index: object) -> str:
+    """How index is written inside J[...] in error messages: `:` for slice(None)."""
     if isinstance(index, slice):
         parts = ["" if p is None else repr(p) for p in (index.start, index.stop, index.step)]
         return ":".join(parts[:2] if index.step is None else parts)
