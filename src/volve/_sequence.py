@@ -1,15 +1,12 @@
 """What volve treats as a sequence. Shared by AIR (Agex) and EARTH (MultiDimensional,
 tree_unpack), so the two can't disagree."""
 
-from __future__ import annotations
-
-from collections.abc import Collection, Mapping, Set
-from typing import Any, TypeGuard
+from collections.abc import Mapping, Set
 
 ATOMIC = (str, bytes, bytearray)  # indexable, but single values everywhere in volve
 
 
-def is_sequence(obj: Any) -> TypeGuard[Collection[Any]]:
+def is_sequence(obj) -> bool:
     """Lists, tuples and other sized, indexable collections: ranges, deques, numpy
     arrays, pandas Series. Not strings (single values), not mappings or sets, not a 0-d
     numpy array (it has no length), and not a pandas DataFrame, whose iteration gives
@@ -27,6 +24,5 @@ def is_sequence(obj: Any) -> TypeGuard[Collection[Any]]:
     return True
 
 
-def is_mapping(obj: object) -> TypeGuard[Mapping[Any, Any]]:
-    """Dicts and other Mappings: walked by key, sliced over their values."""
+def is_mapping(obj) -> bool:
     return isinstance(obj, Mapping)
