@@ -3,7 +3,10 @@
 Pod - Atomic predicate expression (terminal/leaf node).
 """
 
+from __future__ import annotations
+
 from collections.abc import Callable
+from typing import Any
 
 from .logex import Logex
 
@@ -19,7 +22,7 @@ class Pod(Logex):
             Errors it raises propagate to the caller.
         desc: Text shown by repr(), inside parentheses.
     """
-    def __init__(self, clo: Callable, desc: str) -> None:
+    def __init__(self, clo: Callable[[Any], object], desc: str) -> None:
         self._clo = clo
         self._desc = desc
 

@@ -1,5 +1,6 @@
 """Prime pairs: notes on planned volve syntax for finding twin primes."""
 def is_even(number):
+  """True if number is even."""
   return number % 2 == 0
 
 # Planned syntax, not implemented yet (kept here as notes):

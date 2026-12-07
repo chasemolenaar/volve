@@ -53,7 +53,7 @@ ignore = [
 [tool.mypy]
 files = ["src/volve"]
 python_version = "3.11"
-warn_redundant_casts = true
+strict = true
 
 [[tool.mypy.overrides]]
 # FIRE (#5, #7) isn't type-annotated yet; drop this once it is
