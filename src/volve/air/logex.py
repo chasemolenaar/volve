@@ -216,10 +216,13 @@ _COMPILE_DEPTH = 200
 
 
 class _TooDeep(Exception):
-    pass
+    """Raised by _compile when a tree is deeper than _COMPILE_DEPTH."""
 
 
 def _compiled(node: Logex) -> Callable[[object], bool]:
+    """The compiled function for node, built on first use and cached on it.
+
+    Trees too deep to compile fall back to the stack walker, _evaluate."""
     fn: Callable[[object], bool] | None = node.__dict__.get("_fn")
     if fn is None:
         try:
@@ -232,17 +235,23 @@ def _compiled(node: Logex) -> Callable[[object], bool]:
 
 
 def _without_compiled(node: Logex) -> dict[str, Any]:
-    # The cached functions are closures, which can't be pickled or copied
+    """node's state without the cached function, for pickling and copying.
+
+    The cached functions are closures, which can't be pickled or copied."""
     state = dict(node.__dict__)
     state.pop("_fn", None)
     return state
 
 
 def _compile(node: Logex, depth: int) -> Callable[[object], bool]:
-    # Below the root, a node whose class has its own __call__ is a leaf and is asked
-    # directly. The root itself is always compiled from its parts: it is the node
-    # whose __call__ is running, possibly through super() from a subclass's
-    # __call__, and asking it again would loop forever.
+    """Turn the tree under node into nested closures, one per node.
+
+    Below the root, a node whose class has its own __call__ is a leaf and is
+    asked directly. The root itself is always compiled from its parts: it is the
+    node whose __call__ is running, possibly through super() from a subclass's
+    __call__, and asking it again would loop forever. Raises _TooDeep past
+    _COMPILE_DEPTH levels.
+    """
     if depth and not _walks(node, "__call__"):
         return node.__call__
     if depth > _COMPILE_DEPTH:
