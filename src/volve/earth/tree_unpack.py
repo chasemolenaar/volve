@@ -11,7 +11,8 @@ the paths and leaves are enough to rebuild it. Both walks use an explicit
 stack instead of recursion, so very deep data works.
 """
 #%%
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from typing import Any
 
 
 
@@ -31,41 +32,6 @@ class MinusTree(Tree):
     """`-Tree(d)`: iterates over every leaf, in the same order as the paths."""
     def __init__(self, data: object) -> None: super().__init__(data)
     def __iter__(self) -> Iterator[Any]: return iter(star_minus(self.data))
-
-def _children(node):
-    """(key, child) pairs of a non-empty mapping, list or tuple; None for a leaf.
-
-    Tuples are walked like lists, as MultiDimensional indexes into them. Other
-    sequences (numpy arrays, Series) are leaves here, like strings."""
-    if isinstance(node, Mapping):
-        return list(node.items()) if node else None
-    if isinstance(node, (list, tuple)):
-        return list(enumerate(node)) if node else None
-    return None
-
-_EXIT = object()  # marks leaving a container, so cycles can be detected
-
-def _walk(data, prev=()):
-    """Yield (path, leaf) in depth-first order without recursion.
-
-    Raises ValueError on a cycle (a container inside itself) instead of looping
-    forever. A container shared by two branches is fine and is walked twice."""
-    stack = [(tuple(prev), data)]
-    open_ids = set()  # containers on the current path
-    while stack:
-        path, node = stack.pop()
-        if path is _EXIT:
-            open_ids.discard(node)
-            continue
-        children = _children(node)
-        if children is None:
-            yield path, node
-            continue
-        if id(node) in open_ids:
-            raise ValueError(f"The tree contains itself at path {path!r}, so it has infinitely many paths")
-        open_ids.add(id(node))
-        stack.append((_EXIT, id(node)))
-        stack.extend((path + (key,), child) for key, child in reversed(children))
 
 def _children(node):
     """(key, child) pairs of a non-empty mapping, list or tuple; None for a leaf.

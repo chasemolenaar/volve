@@ -45,22 +45,6 @@ class Logex(ABC):
             "(write `(18 < _) & (_ < 65)`, not `18 < _ < 65`)."
         )
 
-    def __bool__(self) -> bool:
-        raise TypeError(
-            f"The truth value of a Logex {self!r} is ambiguous. "
-            "Use `value == logex` to test a value, and `&`, `|`, `^`, `~` "
-            "instead of `and`, `or`, `not` or chained comparisons "
-            "(write `(18 < _) & (_ < 65)`, not `18 < _ < 65`)."
-        )
-
-    def __bool__(self) -> bool:
-        raise TypeError(
-            f"The truth value of a Logex {self!r} is ambiguous. "
-            "Use `value == logex` to test a value, and `&`, `|`, `^`, `~` "
-            "instead of `and`, `or`, `not` or chained comparisons "
-            "(write `(18 < _) & (_ < 65)`, not `18 < _ < 65`)."
-        )
-
     def __eq__(self, other: object) -> bool:
         if isinstance(other, Logex):
             return NotImplemented

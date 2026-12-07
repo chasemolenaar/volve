@@ -25,15 +25,9 @@ class Oh:
     def __ne__(self, other):
         return other is None
 
-    def __ne__(self, other):
-        return other is None
-
     def __getitem__(self, items):
         # Planned in docs/oh_matching.py (o[...] building a volve object, X[o] indexing)
         raise NotImplementedError("o[...] is not implemented yet; use Agex([...]) for array patterns")
-
-    def __iter__(self):
-        raise TypeError("o cannot be unpacked; use ... inside an Agex to match a run of items")
 
     def __iter__(self) -> NoReturn:
         raise TypeError("o cannot be unpacked; use ... inside an Agex to match a run of items")
