@@ -69,7 +69,6 @@ class IndexPath:
         self.path = path
         self.op = op            # op(value, operand) -> bool, or None for a plain path
         self.operand = operand  # a value, or an IndexPath resolved against the same element
-        self._plain = _plain_keys(path)  # only keys/indexes: looked up with the fast walk
         self._desc = desc
 
     @property
@@ -134,27 +133,6 @@ class IndexPath:
 def _contains(container: Any, item: object) -> bool:
     """`item in container`, as a function a condition can store."""
     return item in container
-
-
-def _plain_keys(keys: tuple[Any, ...]) -> bool:
-    """True if every step is a plain str or int key, with no slices, picks, filters or tuples."""
-    return all(type(k) is str or type(k) is int for k in keys)
-
-
-def _walk_keys(data: Any, keys: tuple[Any, ...]) -> Any:
-    """Follow a path of plain keys; _MISSING if any step isn't there.
-
-    The fast path: what MultiDimensional._get does for plain keys, minus the
-    dispatch on each step's type. Strings are leaves.
-    """
-    for key in keys:
-        if isinstance(data, _LEAF_TYPES):
-            return _MISSING
-        try:
-            data = data[key]
-        except (KeyError, IndexError, TypeError):
-            return _MISSING
-    return data
 
 
 _ = Indexer()
@@ -253,24 +231,19 @@ class MultiDimensional:
             return _MISSING
 
     def _map(self, items: Iterable[Any], rest: tuple[Any, ...]) -> list[Any]:
-        if _plain_keys(rest):  # the common case, e.g. J[:, 'a', 'b']: no filter can _SKIP
-            missing = self.missing
-            return [missing if r is _MISSING else r for r in (_walk_keys(item, rest) for item in items)]
         results = (self._get(item, rest) for item in items)
         return [self._out(r) for r in results if r is not _SKIP]
 
     def _matches(self, data: Any, index_path: IndexPath) -> bool:
         op = index_path.op
         assert op is not None  # only filters are matched
-        path = index_path.path
-        value = _walk_keys(data, path) if index_path._plain else self._get(data, path)
+        value = self._get(data, index_path.path)
         if value is _MISSING or value is _SKIP:
             return False
         operand = index_path.operand
         if isinstance(operand, IndexPath):
             # Path against path: look the other side up in the same element
-            operand = (_walk_keys(data, operand.path) if operand._plain
-                       else self._get(data, operand.path))
+            operand = self._get(data, operand.path)
             if operand is _MISSING or operand is _SKIP:
                 return False
         result = None
