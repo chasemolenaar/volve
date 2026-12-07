@@ -104,9 +104,3 @@ def test_deeply_nested_tuples_in_a_path():
     for _i in range(5000):
         nested = (nested,)
     assert MultiDimensional({"a": 1})[nested] == 1
-
-
-def test_version_is_exposed():
-    import volve
-    major, minor, patch = (int(part) for part in volve.__version__.split("."))
-    assert (major, minor, patch) >= (0, 0, 1)

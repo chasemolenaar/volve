@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "volve"
-dynamic = ["version"]  # read from volve.__version__
+version = "0.0.1"
 dependencies = []  # numpy and pandas are optional: pip install volve[pandas]
 authors = [
   { name="Chase Molenaar", email="chasemolenaar@gmail.com" },
@@ -32,9 +32,6 @@ license-files = ["LICEN[CS]E*"]
 [project.urls]
 Homepage = "https://github.com/chasemolenaar/volve/"
 Issues = "https://github.com/chasemolenaar/volve/issues"
-
-[tool.setuptools.dynamic]
-version = { attr = "volve.__version__" }
 
 [project.optional-dependencies]
 pandas = ["numpy", "pandas"]
