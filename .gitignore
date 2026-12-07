@@ -7,7 +7,3 @@ mutants/
 dist/
 build/
 *.egg-info/
-# coverage.py data and HTML reports
-.coverage
-.coverage.*
-htmlcov/

@@ -7,23 +7,16 @@
 """
 
 
-from __future__ import annotations
-
-from typing import NoReturn
-
-
 class Oh:
+    """The class of `o`. Use the `o` instance; there is only ever one."""
     # Defining __eq__ removes the default hash
     __hash__ = object.__hash__
 
     def __init__(self):
         pass
 
-    def __eq__(self, other: object) -> bool:
+    def __eq__(self, other):
         return other is not None
-
-    def __ne__(self, other):
-        return other is None
 
     def __ne__(self, other):
         return other is None

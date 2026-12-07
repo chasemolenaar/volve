@@ -5,7 +5,7 @@ def is_even(number):
 
 # Planned syntax, not implemented yet (kept here as notes):
 PLANNED = r"""
-from volve import _ 
+from volve import _
 
 
 

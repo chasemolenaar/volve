@@ -1,14 +1,17 @@
 """Nested (tree/JSON) indexing: Indexer, IndexPath, MultiDimensional.
 
-Create a lambda object called with underscore _
-Used for creating small anonymous functions
-And shortening pandas code in self-referential situations
-EXAMPLES
-df[(df['sex'] == 'M') & (df['age'] > 30)] could become
-df[(_['sex'] == 'M') & (_['age'] > 30)]   # planned: & / | / ~ on paths don't exist yet
-Today, apply the filters one after another: J[:, _['sex'] == 'M', _['age'] > 30]
-Let's imagine we have a JSON object resembling
-the ones in test/data/trees.py (examples are in examples/nest.py)
+`MultiDimensional(data)` wraps nested lists and dicts so one index expression can
+walk into them. This module's `_` (an Indexer) builds paths and filters that refer
+to "the current element", which shortens self-referential code. With Pandas you
+write `df[(df['sex'] == 'M') & (df['age'] > 30)]`; here you apply the filters one
+after another: `J[:, _['sex'] == 'M', _['age'] > 30]`. (`&`, `|` and `~` between
+path filters are planned but don't exist yet.)
+
+This `_` is not the Nom `_` from volve.air: that one builds Logexes over plain
+values. Importing it under another name (`from volve.earth.nest import _ as path`)
+keeps the two apart.
+
+Examples, for JSON like the data in test/data/trees.py (more in examples/nest.py):
 
     J = MultiDimensional(data)
     J['item', 0, 'name']                 # path; a missing key/index gives None (or `missing=`)
@@ -25,16 +28,18 @@ the values of a dict, slice it first: J[:, _['score'] >= 50].
 
 import operator
 
-from .._sequence import ATOMIC, is_mapping, is_sequence as _fans_out
+from .._sequence import ATOMIC, is_mapping
+from .._sequence import is_sequence as _fans_out
 
 # TODO: Make _ be a universal lambda instance
 # lambda x: x + 2 <=> _ + 2 <=> {_: _+2}
 
 
 class Indexer:
-    # Turns indices into a tuple (if not already)
-    # X[0] => X[(0,)]
+    """Builds IndexPaths: `_['a', 0]` is the path ('a', 0). Use the module's `_`."""
+
     def __getitem__(self, path):
+        # X[0] => X[(0,)]
         if not isinstance(path, tuple):
             path = (path,)
         return IndexPath(path)
@@ -102,6 +107,7 @@ class IndexPath:
         return self._where(operator.ge, other, ">=")
 
     def contains(self, item):
+        """A filter that keeps elements whose value at this path contains `item`."""
         return self._where(_contains, item, "contains")
 
     def __bool__(self):
@@ -117,6 +123,7 @@ class IndexPath:
 
 
 def _contains(container, item):
+    """`item in container`, as a function a condition can store."""
     return item in container
 
 

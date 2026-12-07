@@ -19,7 +19,8 @@ does not match `'ab'`. Match the characters with `Agex([...]) == list(word)`.
 from collections.abc import Mapping, Set
 from itertools import groupby
 
-from .._sequence import ATOMIC, is_sequence as _is_sequence
+from .._sequence import ATOMIC
+from .._sequence import is_sequence as _is_sequence
 from .oh import o
 
 
@@ -32,6 +33,13 @@ def _match_item(pattern, item) -> bool:
 
 
 class Agex:
+    """A pattern for a whole list: `Agex([1, o, ..., 9]) == items`.
+
+    Each pattern item matches the item at its position: a plain value must be
+    equal, a Logex must accept it, `o` takes any non-None item, and a nested list
+    or tuple is itself a pattern. `...` matches a run of zero or more non-None
+    items. `==` and `!=` return an AgexResult (see the module docstring).
+    """
     # numpy and pandas would otherwise compare `array == agex` element by element
     # themselves. These make them return NotImplemented, so Python asks Agex.
     __array_ufunc__ = None
@@ -44,25 +52,13 @@ class Agex:
         self.obj = list(obj)  # copy, so later changes to the caller's list don't leak in
 
     def __call__(self, *args, **kwargs):
-        if args or kwargs:
-            raise TypeError("Agex() takes no arguments; call it with () to get a plain list")
-        # TODO: for nested Ages; Agex containing Digex
-        return list(self.obj)
-
-    def __init__(self, obj: Iterable[Any]) -> None:
-        if isinstance(obj, (*ATOMIC, Mapping, Set)):
-            hint = " For the characters of a string use Agex(list('abc'))." if isinstance(obj, ATOMIC) else ""
-            raise TypeError(f"Agex takes a list of pattern items, not a {type(obj).__name__}.{hint}")
-        self.obj: list[Any] = list(obj)  # copy, so later changes to the caller's list don't leak in
-
-    def __call__(self, *args: object, **kwargs: object) -> list[Any]:
         """Return the pattern (or, on an AgexResult, the bools) as a plain list."""
         if args or kwargs:
             raise TypeError("Agex() takes no arguments; call it with () to get a plain list")
         # TODO: for nested Ages; Agex containing Digex
         return list(self.obj)
 
-    def __eq__(self, other: object) -> AgexResult:  # type: ignore[override]
+    def __eq__(self, other):
         """Match `other`, a list, tuple or other sequence; returns an AgexResult."""
         if isinstance(other, Agex):
             other = other.obj

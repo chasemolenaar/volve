@@ -43,7 +43,7 @@ Key convention: **`==` means "pattern matches", not object equality** (use `is` 
 `src/volve/_sequence.py`: `is_sequence` / `is_mapping`, the one rule for what both AIR and EARTH walk as a sequence (lists, tuples, ranges, deques, arrays, Series; not strings, any `Mapping`, sets, 0-d arrays or DataFrames). Use it rather than `isinstance(x, list)` or `dict`.
 
 ### Public API
-`src/volve/__init__.py` exports `Agex`, `AgexResult`, `Indexer`, `IndexPath`, `Logex`, `MultiDimensional`, `Nom`, `o`, `Oh`, `Pod`, `Tree`. Keep the imports and `__all__` in sync when adding exports. `src/volve/volve.py` holds an empty placeholder `volve` class.
+`src/volve/__init__.py` exports `Agex`, `AgexResult`, `Indexer`, `IndexPath`, `Logex`, `MultiDimensional`, `Nom`, `o`, `Oh`, `Pod`, `Tree`. Keep the imports and `__all__` in sync when adding exports.
 
 ## Docs
-`docs/specs.py` (spec and glossary: Plock, Nom, Gex, Logex, Agex, etc.), `docs/air_doc.py` (Gex semantics), `docs/oh_matching.py`, `docs/history.py`, and `docs/ideas.py` (a large ideation dump) are prose and pseudo-code saved as `.py` files. They are not executable. Read the glossary in `specs.py` before naming new concepts. Open design questions are GitHub issues (#19–#27).
+`docs/specs.py` (spec and glossary: Plock, Nom, Gex, Logex, Agex, etc.), `docs/air_doc.py` (Gex semantics), `docs/oh_matching.py`, `docs/history.py`, `docs/REVIEW.md` (code review: design decisions, open improvements and questions), and `docs/ideas.py` (a large ideation dump) are prose and pseudo-code saved as `.py` files. They are not executable. Read the glossary in `specs.py` before naming new concepts.
