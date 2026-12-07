@@ -1,6 +1,11 @@
-"""Nom object.
+"""Nom: the `_` placeholder that turns comparisons into Logex patterns.
 
-Anonymous logex 'function' declaration (similar to a lambda expression).
+    _ = Nom()
+    adult = (_ >= 18) & (_ < 65)   # a Logex, like lambda x: 18 <= x < 65
+    30 == adult                    # True
+
+Each comparison with `_` returns a NomPod, a Pod that also records its
+operator and operand.
 """
 
 import operator
@@ -88,13 +93,17 @@ class NomPod(Pod):
 
 
 class Nom:
-    """Nominal object (anonymous Pod value).
+    """A placeholder for "the value being tested", like a lambda's argument.
 
-    Can be assigned to a variable and used to construct Pod objects by
-    implicitly coercing logical expressions.
+    Comparing a Nom builds a Logex instead of returning a bool:
 
-    _ is the recommended convention
-    For example: _ = Nom()
+        _ = Nom()                     # `_` is the convention
+        adult = (_ >= 18) & (_ < 65)  # like lambda x: 18 <= x < 65
+        30 == adult                   # True
+
+    All six comparisons work (`<`, `<=`, `>`, `>=`, `==`, `!=`). Chained
+    comparisons such as `18 <= _ < 65` don't, because Python joins them with
+    `and`; Logex raises a TypeError rather than drop half the condition.
     """
     __hash__ = object.__hash__
 

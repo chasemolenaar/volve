@@ -33,9 +33,10 @@ from .._sequence import is_sequence as _fans_out
 
 
 class Indexer:
-    # Turns indices into a tuple (if not already)
-    # X[0] => X[(0,)]
+    """Builds IndexPaths: `_['a', 0]` is the path ('a', 0). Use the module's `_`."""
+
     def __getitem__(self, path):
+        # X[0] => X[(0,)]
         if not isinstance(path, tuple):
             path = (path,)
         return IndexPath(path)

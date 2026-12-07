@@ -42,6 +42,7 @@ print(winner([['x', 'x', '-'], ['x', '-', 'o'], ['x', 'o', 'x']]))  # x
 #%%
 
 class Custom:
+    """A row pattern that records the rows it has been compared with."""
     def __init__(self, pattern):
         self.pattern = pattern
         self._seen_rows = []

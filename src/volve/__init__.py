@@ -1,4 +1,4 @@
-"""Top level library objects"""
+"""volve: queries written with Python operators.
 
 from .air.agex import Agex, AgexResult
 from .air.logex import Logex

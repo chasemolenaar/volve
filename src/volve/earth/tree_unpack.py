@@ -1,7 +1,8 @@
-"""Pseudo-Operators for Tree Unpacking
+"""Tree unpacking: every path or every leaf of nested data.
 
-*+ Path Unpacking Operator (Explore)
-*- Leaf Unpacking Operator (Extract)
+    tree = Tree(data)
+    [*+tree]   # every path to a leaf, as tuples of keys
+    [*-tree]   # every leaf, in the same order
 
 data[[*+data]] === [*-data]
 
@@ -14,6 +15,10 @@ from collections.abc import Mapping
 
 
 class Tree:
+    """Wrap data to unpack it: `[*+Tree(d)]` gives every path, `[*-Tree(d)]` every leaf.
+
+    The unary + and - pick which; a bare Tree can't be iterated.
+    """
     def __init__(self, data): self.data = data
     def __pos__(self):        return PlusTree(self.data)
     def __neg__(self):        return MinusTree(self.data)
@@ -21,10 +26,12 @@ class Tree:
         raise TypeError("Unpack a Tree with [*+tree] for paths or [*-tree] for leaves")
 
 class PlusTree(Tree):
+    """`+Tree(d)`: iterates over the paths to every leaf, as tuples."""
     def __init__(self, data): super().__init__(data)
     def __iter__(self):       return iter(star_plus(self.data))
 
 class MinusTree(Tree):
+    """`-Tree(d)`: iterates over every leaf, in the same order as the paths."""
     def __init__(self, data): super().__init__(data)
     def __iter__(self):       return iter(star_minus(self.data))
 

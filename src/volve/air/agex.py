@@ -51,6 +51,7 @@ class Agex:
         return list(self.obj)
 
     def __eq__(self, other):
+        """Match `other`, a list, tuple or other sequence; returns an AgexResult."""
         if isinstance(other, Agex):
             other = other.obj
 

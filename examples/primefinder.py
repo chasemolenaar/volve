@@ -1,3 +1,4 @@
+"""Prime pairs: notes on planned volve syntax for finding twin primes."""
 def is_even(number):
   return number % 2 == 0
 

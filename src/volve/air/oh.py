@@ -1,5 +1,12 @@
 
 
+"""`o`: the "any one item" wildcard.
+
+`o == x` is True for any x except None. Inside an Agex it stands for one item:
+`Agex([1, o, 3]) == [1, 2, 3]`. Its counterpart `...` stands for a run of items.
+"""
+
+
 class Oh:
     # Defining __eq__ removes the default hash
     __hash__ = object.__hash__
