@@ -12,14 +12,15 @@ from .logex import Logex
 
 
 class Pod(Logex):
-    """Atomic predicate for a Logex.
+    """A leaf Logex that wraps a predicate function.
 
-    The Pod class acts as the terminal node of the class tree which wraps a
-    single predicate closure into an atomic Logex object.
+        positive = Pod(lambda x: x > 0, "x > 0")
+        5 == positive    # True
 
-    Arg:
-        clo (Callable): Closure object for executing comparisons
-        desc (str): String representation
+    Args:
+        clo: Called with the value being tested; its result is read as a bool.
+            Errors it raises propagate to the caller.
+        desc: Text shown by repr(), inside parentheses.
     """
     def __init__(self, clo: Callable[[Any], object], desc: str) -> None:
         self._clo = clo

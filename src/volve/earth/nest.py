@@ -133,6 +133,7 @@ class IndexPath:
 
 
 def _contains(container: Any, item: object) -> bool:
+    """`item in container`, as a function a condition can store."""
     return item in container
 
 
@@ -142,8 +143,11 @@ def _plain_keys(keys: tuple[Any, ...]) -> bool:
 
 
 def _walk_keys(data: Any, keys: tuple[Any, ...]) -> Any:
-    # Fast path: what MultiDimensional._get does for a path of plain keys, minus the
-    # dispatch on each step's type. Strings are leaves; a missing key is _MISSING.
+    """Follow a path of plain keys; _MISSING if any step isn't there.
+
+    The fast path: what MultiDimensional._get does for plain keys, minus the
+    dispatch on each step's type. Strings are leaves.
+    """
     for key in keys:
         if isinstance(data, _LEAF_TYPES):
             return _MISSING
