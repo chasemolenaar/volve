@@ -29,7 +29,21 @@ Follow `CONTRIBUTING.md` (#9). In practice:
 - Comments say what is happening and why; clear code shows how.
 - Every parameter and return value in `src/` has a type hint (`mypy --strict` checks this). Anything user-facing must be fully explicit.
 - Aim for 80 columns or fewer, and never go over 120 (ruff enforces 120).
-- AI-written code: the person who opens the PR must audit, test and understand every line. Before opening a PR or pushing to one, show the user the diff, explain any line that isn't obvious, and wait for them to confirm they've reviewed it. Small PRs keep that review possible.
+- AI-written code: the person who opens the PR must audit, test and understand every line. Small PRs keep that review possible.
+
+## Before anything leaves this machine
+
+Never push automatically. A push, a new PR, an edit to a PR description, an issue or a comment all wait for these three steps, every time. Local commits don't need to wait.
+
+1. **Test it thoroughly.**
+   - Run `python -m pytest -W error`, `ruff check .` and `mypy`. Run the tests on Python 3.11 and on the newest Python, each with and without numpy and pandas.
+   - For new or changed behavior, try the edge cases: empty input, `None`, strings, nested and very deep data, numpy arrays and pandas Series, very large inputs, data that contains itself, pickling and copying, and subclasses.
+   - Where there's a simple reference version, compare against it on random inputs.
+   - Plant a bug in the new code to confirm a test fails.
+   - Check security: no `eval`/`exec`, no unbounded time or memory on large or untrusted input, and run `bandit -r src`.
+   - Re-check every claim the PR description makes (test counts, timings, "fails without the fix") against what you actually ran.
+2. **Walk the user through it** in plain language: what each changed line does and why, what was tested, and what couldn't be tested.
+3. **Wait for the user's yes** for that specific push. A yes for one push doesn't cover the next.
 
 ## Architecture: the "elements"
 
