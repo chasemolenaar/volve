@@ -16,18 +16,14 @@ Strings are single values, as they are in MultiDimensional: `Agex(['a', 'b'])`
 does not match `'ab'`. Match the characters with `Agex([...]) == list(word)`.
 """
 
-from __future__ import annotations
-
-from collections.abc import Iterable, Mapping, Set
+from collections.abc import Mapping, Set
 from itertools import groupby
-from typing import Any
 
-from .._sequence import ATOMIC
-from .._sequence import is_sequence as _is_sequence
+from .._sequence import ATOMIC, is_sequence as _is_sequence
 from .oh import o
 
 
-def _match_item(pattern: object, item: object) -> bool:
+def _match_item(pattern, item) -> bool:
     """One pattern element against one item; sequence patterns match recursively,
     so a nested list pattern can match a nested numpy array (and vice versa)."""
     if _is_sequence(pattern):
@@ -36,17 +32,22 @@ def _match_item(pattern: object, item: object) -> bool:
 
 
 class Agex:
-    """A pattern for a whole list: `Agex([1, o, ..., 9]) == items`.
-
-    Each pattern item matches the item at its position: a plain value must be
-    equal, a Logex must accept it, `o` takes any non-None item, and a nested list
-    or tuple is itself a pattern. `...` matches a run of zero or more non-None
-    items. `==` and `!=` return an AgexResult (see the module docstring).
-    """
     # numpy and pandas would otherwise compare `array == agex` element by element
     # themselves. These make them return NotImplemented, so Python asks Agex.
     __array_ufunc__ = None
     __pandas_priority__ = 5000
+
+    def __init__(self, obj):
+        if isinstance(obj, (*ATOMIC, Mapping, Set)):
+            hint = " For the characters of a string use Agex(list('abc'))." if isinstance(obj, ATOMIC) else ""
+            raise TypeError(f"Agex takes a list of pattern items, not a {type(obj).__name__}.{hint}")
+        self.obj = list(obj)  # copy, so later changes to the caller's list don't leak in
+
+    def __call__(self, *args, **kwargs):
+        if args or kwargs:
+            raise TypeError("Agex() takes no arguments; call it with () to get a plain list")
+        # TODO: for nested Ages; Agex containing Digex
+        return list(self.obj)
 
     def __init__(self, obj: Iterable[Any]) -> None:
         if isinstance(obj, (*ATOMIC, Mapping, Set)):
@@ -68,21 +69,24 @@ class Agex:
 
         if not _is_sequence(other):
             return AgexResult([], fits=False)
-        items = list(other)  # positions, not labels (a pandas Series indexes by label)
+        other = list(other)  # positions, not labels (a pandas Series indexes by label)
 
         # Variable-length wildcards first, so a pattern mixing `o` and `...` works
         if any(ob is ... for ob in self.obj):
-            return self._match_wild(items)
+            return self._match_wild(other)
 
-        if len(self.obj) != len(items):
-            return AgexResult([False] * len(items), fits=False)
+        if len(self.obj) != len(other):
+            return AgexResult([False] * len(other), fits=False)
 
-        return AgexResult([_match_item(p, item) for p, item in zip(self.obj, items)])
+        return AgexResult([_match_item(p, item) for p, item in zip(self.obj, other)])
 
-    def __ne__(self, other: object) -> AgexResult:  # type: ignore[override]
-        return ~self.__eq__(other)
+    def __ne__(self, other):
+        result = self.__eq__(other)
+        if result is NotImplemented:
+            return result
+        return ~result
 
-    def _match_wild(self, other: list[Any]) -> AgexResult:
+    def _match_wild(self, other):
         # [1, ..., 4, ..., 7] -> head [1], middle [[4]], tail [7]
         pieces = [list(g) for is_ellipsis, g in groupby(self.obj, lambda ob: ob is ...) if not is_ellipsis]
         if self.obj[0] is ...:
@@ -116,16 +120,14 @@ class Agex:
         # The -wild[pos] term doesn't depend on s, so scanning s right-to-left with a running
         # maximum gives every pos in one pass: O(len(other) * len(pattern)) overall.
         neg = float("-inf")
-        next_best: list[float] = [neg] * (hi + 1)
+        next_best = [neg] * (hi + 1)
         for pos in range(lo, hi + 1):
             next_best[pos] = wild[hi] - wild[pos]  # everything left goes to `...`
 
-        # choice[i][pos] = start chosen for middle[i] when free from pos
-        choice: list[list[int | None]] = [[] for _ in range(k)]
+        choice = [None] * k  # choice[i][pos] = start chosen for middle[i] when free from pos
         for i in range(k - 1, -1, -1):
             piece, m = middle[i], len(middle[i])
-            best: list[float] = [neg] * (hi + 1)
-            pick: list[int | None] = [None] * (hi + 1)
+            best, pick = [neg] * (hi + 1), [None] * (hi + 1)
             top, top_s = neg, None
             for s in range(hi - rest[i], lo - 1, -1):
                 score = sum(_match_item(p, other[s + j]) for j, p in enumerate(piece))
@@ -143,11 +145,10 @@ class Agex:
             result[hi + j] = _match_item(p, other[hi + j])
         pos = lo
         for i in range(k):
-            start = choice[i][pos]
-            assert start is not None  # every reachable pos was given a start above
+            s = choice[i][pos]  # type: ignore[index]
             for j, p in enumerate(middle[i]):
-                result[start + j] = _match_item(p, other[start + j])
-            pos = start + len(middle[i])
+                result[s + j] = _match_item(p, other[s + j])
+            pos = s + len(middle[i])
 
         return AgexResult(result)
 
@@ -162,20 +163,20 @@ class AgexResult(Agex):
     so `if pattern == items:` and `items in [pattern]` behave as expected.
     The result of `!=` is True as a bool when that is not the case.
     """
-    def __init__(self, obj: Iterable[Any], fits: bool = True, negated: bool = False) -> None:
+    def __init__(self, obj, fits=True, negated=False):
         super().__init__(obj)
         self.fits = fits
         self.negated = negated  # True for the result of `!=` (or `~`)
 
-    def __bool__(self) -> bool:
+    def __bool__(self):
         if self.negated:  # "not a full match"
             return not self.fits or any(self.obj)
         return self.fits and all(self.obj)
 
-    def __invert__(self) -> AgexResult:
+    def __invert__(self):
         # Item-wise negation. When the pattern doesn't fit, every item was a
         # mismatch, so every negated item is True.
         return AgexResult([not v for v in self.obj], fits=self.fits, negated=not self.negated)
 
-    def __repr__(self) -> str:
+    def __repr__(self):
         return f"{self.obj!r}" if self.fits else f"{self.obj!r} (pattern does not fit)"

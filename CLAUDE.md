@@ -13,6 +13,38 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - Notebook-style scratch files with `#%%` cells are meant to be run interactively (VS Code / Jupyter). They are not importable modules: `docs/*.py` and `notebooks/*.py` (`regex.py`, `keyword_bool.py`, which still use `eval`). Keep scratch code out of `src/`, which is what ships.
 - Python 3.14 defers annotation evaluation, so it won't catch forward-reference errors that 3.11–3.13 raise. Use `from __future__ import annotations` in modules with self-referencing type hints.
 
+## Pull requests
+
+The maintainers review slowly and are still settling the architecture, so keep pull requests small:
+- One PR does one thing in one domain: a code fix, a feature, docs, tests, or tooling (build, lint, CI, `.gitignore`). If a change touches more than one domain, split it into separate PRs. Never bundle many unrelated fixes into one PR.
+- A PR should be reviewable in one sitting. Several small PRs beat one large one, even if they arrive together.
+- Don't slip unrelated cleanups into a PR; open another one.
+- If a PR needs another unmerged PR, branch from that PR's branch (PRs to this repo target `dev`, so the earlier commits show in the diff) and start the description with "Depends on #N; only the last commit(s) are new", naming the commits.
+- Big design questions (what `_` means, strict vs lenient missing keys, and so on) go in an issue, not a PR.
+
+## Code standards
+
+Follow `CONTRIBUTING.md` (#9). In practice:
+- Every module, class and top-level function has a docstring, private helpers and test helpers included. Test functions can rely on descriptive names instead. A function longer than 10 lines needs a docstring or comments.
+- Comments say what is happening and why; clear code shows how.
+- Every parameter and return value in `src/` has a type hint (`mypy --strict` checks this). Anything user-facing must be fully explicit.
+- Aim for 80 columns or fewer, and never go over 120 (ruff enforces 120).
+- AI-written code: the person who opens the PR must audit, test and understand every line. Small PRs keep that review possible.
+
+## Before anything leaves this machine
+
+Never push automatically. A push, a new PR, an edit to a PR description, an issue or a comment all wait for these three steps, every time. Local commits don't need to wait.
+
+1. **Test it thoroughly.**
+   - Run `python -m pytest -W error`, `ruff check .` and `mypy`. Run the tests on Python 3.11 and on the newest Python, each with and without numpy and pandas.
+   - For new or changed behavior, try the edge cases: empty input, `None`, strings, nested and very deep data, numpy arrays and pandas Series, very large inputs, data that contains itself, pickling and copying, and subclasses.
+   - Where there's a simple reference version, compare against it on random inputs.
+   - Plant a bug in the new code to confirm a test fails.
+   - Check security: no `eval`/`exec`, no unbounded time or memory on large or untrusted input, and run `bandit -r src`.
+   - Re-check every claim the PR description makes (test counts, timings, "fails without the fix") against what you actually ran.
+2. **Walk the user through it** in plain language: what each changed line does and why, what was tested, and what couldn't be tested.
+3. **Wait for the user's yes** for that specific push. A yes for one push doesn't cover the next.
+
 ## Architecture: the "elements"
 
 `docs/specs.py` sets out the organizing idea: four "elemental" query approaches, each meant to become a subpackage, all interoperating:

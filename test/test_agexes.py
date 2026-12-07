@@ -5,7 +5,7 @@ import pytest
 from volve.air.agex import Agex
 from volve.air.oh import o
 
-T, F = True, False
+T = True; F = False
 
 # Parametrized so a failure names the exact case
 @pytest.mark.parametrize(

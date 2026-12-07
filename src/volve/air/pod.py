@@ -9,6 +9,7 @@ from collections.abc import Callable
 from typing import Any
 
 from .logex import Logex
+from collections.abc import Callable
 
 
 class Pod(Logex):
