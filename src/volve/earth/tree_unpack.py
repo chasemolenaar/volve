@@ -11,7 +11,10 @@ the paths and leaves are enough to rebuild it. Both walks use an explicit
 stack instead of recursion, so very deep data works.
 """
 #%%
-from collections.abc import Mapping
+from __future__ import annotations
+
+from collections.abc import Iterable, Iterator, Mapping
+from typing import Any
 
 
 class Tree:
@@ -19,23 +22,23 @@ class Tree:
 
     The unary + and - pick which; a bare Tree can't be iterated.
     """
-    def __init__(self, data): self.data = data
-    def __pos__(self):        return PlusTree(self.data)
-    def __neg__(self):        return MinusTree(self.data)
-    def __iter__(self):
+    def __init__(self, data: object) -> None: self.data = data
+    def __pos__(self) -> PlusTree:            return PlusTree(self.data)
+    def __neg__(self) -> MinusTree:           return MinusTree(self.data)
+    def __iter__(self) -> Iterator[Any]:
         raise TypeError("Unpack a Tree with [*+tree] for paths or [*-tree] for leaves")
 
 class PlusTree(Tree):
     """`+Tree(d)`: iterates over the paths to every leaf, as tuples."""
-    def __init__(self, data): super().__init__(data)
-    def __iter__(self):       return iter(star_plus(self.data))
+    def __init__(self, data: object) -> None: super().__init__(data)
+    def __iter__(self) -> Iterator[tuple[Any, ...]]: return iter(star_plus(self.data))
 
 class MinusTree(Tree):
     """`-Tree(d)`: iterates over every leaf, in the same order as the paths."""
-    def __init__(self, data): super().__init__(data)
-    def __iter__(self):       return iter(star_minus(self.data))
+    def __init__(self, data: object) -> None: super().__init__(data)
+    def __iter__(self) -> Iterator[Any]: return iter(star_minus(self.data))
 
-def _children(node):
+def _children(node: object) -> list[tuple[Any, Any]] | None:
     """(key, child) pairs of a non-empty mapping, list or tuple; None for a leaf.
 
     Tuples are walked like lists, as MultiDimensional indexes into them. Other
@@ -48,13 +51,13 @@ def _children(node):
 
 _EXIT = object()  # marks leaving a container, so cycles can be detected
 
-def _walk(data, prev=()):
+def _walk(data: object, prev: Iterable[Any] = ()) -> Iterator[tuple[tuple[Any, ...], Any]]:
     """Yield (path, leaf) in depth-first order without recursion.
 
     Raises ValueError on a cycle (a container inside itself) instead of looping
     forever. A container shared by two branches is fine and is walked twice."""
-    stack = [(tuple(prev), data)]
-    open_ids = set()  # containers on the current path
+    stack: list[tuple[Any, Any]] = [(tuple(prev), data)]
+    open_ids: set[int] = set()  # containers on the current path
     while stack:
         path, node = stack.pop()
         if path is _EXIT:
@@ -70,11 +73,11 @@ def _walk(data, prev=()):
         stack.append((_EXIT, id(node)))
         stack.extend((path + (key,), child) for key, child in reversed(children))
 
-def star_plus(data, prev=None):
+def star_plus(data: object, prev: Iterable[Any] | None = None) -> list[tuple[Any, ...]]:
     """Every path from the root of `data` to a leaf, each prefixed by `prev`."""
     return [path for path, _leaf in _walk(data, prev or ())]
 
-def star_minus(data):
+def star_minus(data: object) -> list[Any]:
     """Every leaf of `data`, in the order star_plus lists their paths."""
     return [leaf for _path, leaf in _walk(data)]
 

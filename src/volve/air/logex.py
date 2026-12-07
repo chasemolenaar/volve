@@ -16,6 +16,7 @@ parts. That keeps long chains from hitting Python's recursion limit.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from typing import Any
 
 
@@ -93,7 +94,10 @@ class _Junction(Logex):
         return rest[0] if len(rest) == 1 else type(self)(*rest)
 
     def __call__(self, value: object) -> bool:
-        return _evaluate(self, value)
+        return _compiled(self)(value)
+
+    def __getstate__(self) -> dict[str, Any]:
+        return _without_compiled(self)
 
     def __repr__(self) -> str:
         return _render(self)
@@ -123,7 +127,10 @@ class Not(Logex):
         self._inner = inner
 
     def __call__(self, value: object) -> bool:
-        return _evaluate(self, value)
+        return _compiled(self)(value)
+
+    def __getstate__(self) -> dict[str, Any]:
+        return _without_compiled(self)
 
     def __invert__(self) -> Logex:
         return self._inner  # ~~x is x
@@ -152,7 +159,7 @@ def _walks(node: Logex, method: str) -> bool:
     return False
 
 
-def _children(node: Logex) -> tuple:
+def _children(node: Logex) -> tuple[Logex, ...]:
     """The parts of a junction, or the one inner Logex of a Not."""
     return node._parts if isinstance(node, _Junction) else (node._inner,)  # type: ignore[attr-defined]
 
@@ -165,11 +172,12 @@ def _evaluate(root: Logex, value: object) -> bool:
 
     Short-circuits And and Or like Python's `and` and `or`."""
     # Each frame: [node, index of the next child, running result]
-    def start(node):
-        return {And: True, Or: False}.get(_kind(node), 0)
+    # And starts True; Or, Xor (a parity) and Not start False
+    def start(node: Logex) -> bool:
+        return _kind(node) is And
 
-    stack = [[root, 0, start(root)]]
-    returned = _UNSET
+    stack: list[list[Any]] = [[root, 0, start(root)]]
+    returned: object = _UNSET
     while True:
         frame = stack[-1]
         node, kind = frame[0], _kind(frame[0])
@@ -184,10 +192,11 @@ def _evaluate(root: Logex, value: object) -> bool:
         children = _children(node)
         done = frame[1] == len(children) or (kind is And and not frame[2]) or (kind is Or and frame[2])
         if done:
-            returned = bool(frame[2])
+            result = bool(frame[2])
             stack.pop()
             if not stack:
-                return returned
+                return result
+            returned = result
             continue
         child = children[frame[1]]
         frame[1] += 1
@@ -195,6 +204,88 @@ def _evaluate(root: Logex, value: object) -> bool:
             stack.append([child, 0, start(child)])
         else:
             returned = bool(child(value))
+
+
+# Speed: the first call on a tree turns it into nested plain functions, which
+# are cached on the node (`_fn`) and run far faster than the explicit stack.
+# Calling them recurses once per level, so a tree deeper than _COMPILE_DEPTH
+# keeps using the stack evaluator. A node's parts never change after it's
+# built, so the cache can't go stale.
+
+_COMPILE_DEPTH = 200
+
+
+class _TooDeep(Exception):
+    """Raised by _compile when a tree is deeper than _COMPILE_DEPTH."""
+
+
+def _compiled(node: Logex) -> Callable[[object], bool]:
+    """The compiled function for node, built on first use and cached on it.
+
+    Trees too deep to compile fall back to the stack walker, _evaluate."""
+    fn: Callable[[object], bool] | None = node.__dict__.get("_fn")
+    if fn is None:
+        try:
+            fn = _compile(node, 0)
+        except _TooDeep:
+            def fn(value: object) -> bool:
+                return _evaluate(node, value)
+        node.__dict__["_fn"] = fn
+    return fn
+
+
+def _without_compiled(node: Logex) -> dict[str, Any]:
+    """node's state without the cached function, for pickling and copying.
+
+    The cached functions are closures, which can't be pickled or copied."""
+    state = dict(node.__dict__)
+    state.pop("_fn", None)
+    return state
+
+
+def _compile(node: Logex, depth: int) -> Callable[[object], bool]:
+    """Turn the tree under node into nested closures, one per node.
+
+    Below the root, a node whose class has its own __call__ is a leaf and is
+    asked directly. The root itself is always compiled from its parts: it is the
+    node whose __call__ is running, possibly through super() from a subclass's
+    __call__, and asking it again would loop forever. Raises _TooDeep past
+    _COMPILE_DEPTH levels.
+    """
+    if depth and not _walks(node, "__call__"):
+        return node.__call__
+    if depth > _COMPILE_DEPTH:
+        raise _TooDeep
+    fns = tuple(_compile(child, depth + 1) for child in _children(node))
+    kind = _kind(node)
+    if kind is Not:
+        inner = fns[0]
+
+        def not_(value: object) -> bool:
+            return not inner(value)
+        return not_
+    if kind is And:
+        def and_(value: object) -> bool:
+            for f in fns:  # noqa: SIM110 - a loop is faster than all() over a generator
+                if not f(value):
+                    return False
+            return True
+        return and_
+    if kind is Or:
+        def or_(value: object) -> bool:
+            for f in fns:  # noqa: SIM110 - a loop is faster than any() over a generator
+                if f(value):
+                    return True
+            return False
+        return or_
+
+    def xor_(value: object) -> bool:  # true when an odd number of parts match
+        result = False
+        for f in fns:
+            if f(value):
+                result = not result
+        return result
+    return xor_
 
 
 def _kind(node: Logex) -> type:
