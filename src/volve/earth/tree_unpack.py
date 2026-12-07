@@ -1,9 +1,10 @@
-"""Pseudo-Operators for Tree Unpacking
+"""Tree unpacking: every path or every leaf of nested data.
 
-*+ Path Unpacking Operator (Explore)
-*- Leaf Unpacking Operator (Extract)
+    tree = Tree(data)
+    [*+tree]   # every path to a leaf, as tuples of keys
+    [*-tree]   # every leaf, in the same order
 
-data[[*+data]] === [*-data]
+So `MultiDimensional(data)[[*+tree]] == [*-tree]`.
 
 Empty dicts, lists and tuples count as leaves, so no part of the tree is lost:
 the paths and leaves are enough to rebuild it. Both walks use an explicit

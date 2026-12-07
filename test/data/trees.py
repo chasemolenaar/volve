@@ -1,3 +1,8 @@
+"""Sample nested data for the EARTH tests and examples/nest.py.
+
+space_services is loaded from space_services.json when that file is in the
+folder you run from.
+"""
 #%%
 import json
 import os
