@@ -14,6 +14,7 @@ DEPTH = 200_000
 
 
 def nested_lists(depth, leaf=0):
+    """depth lists, each holding the next, with leaf in the innermost."""
     data = cur = [leaf]
     for _ in range(depth - 1):
         nxt = [leaf]
@@ -24,10 +25,12 @@ def nested_lists(depth, leaf=0):
 
 @pytest.fixture(scope="module")
 def deep():
+    """DEPTH nested lists ending in 'end', built once for the module."""
     return nested_lists(DEPTH, leaf="end")
 
 
 def timed(fn):
+    """fn() and how many seconds it took."""
     start = time.perf_counter()
     result = fn()
     return result, time.perf_counter() - start
