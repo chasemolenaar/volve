@@ -29,7 +29,8 @@ from .oh import o
 
 
 def _not_none(item: object) -> bool:
-    return item is not None  # what `o == item` (and `...` for each item) means
+    """What `o == item` means, and what `...` asks of each item it covers."""
+    return item is not None
 
 
 def _matcher(pattern: object) -> Callable[[object], bool]:
