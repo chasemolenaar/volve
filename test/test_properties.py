@@ -22,11 +22,13 @@ SEEDS = range(4)
 # --- Agex ------------------------------------------------------------------
 
 def ref_fits(pattern, data):
+    """Whether data has the right length for pattern, with or without `...`."""
     fixed = sum(1 for p in pattern if p is not ...)
     return len(data) >= fixed if any(p is ... for p in pattern) else len(data) == len(pattern)
 
 
 def ref_item(p, x):
+    """One pattern element against one item; nested lists match recursively."""
     if isinstance(p, (list, tuple)):
         return isinstance(x, (list, tuple)) and ref_fits(p, x) and all(ref_match(p, x))
     return bool(p == x)
@@ -78,12 +80,14 @@ A_OR_0 = (_ == "a") | (_ == 0)
 
 
 def random_value(rng, depth=0):
+    """A random item: a small value, or now and then a short list of them."""
     if depth < 2 and rng.random() < 0.15:
         return [random_value(rng, depth + 1) for _i in range(rng.randint(0, 3))]
     return rng.choice([0, 1, 2, None, "a", "ab", 2.0, True])
 
 
 def random_pattern(rng, depth=0, maxlen=6):
+    """A random Agex pattern, sometimes with nested sub-patterns."""
     def element():
         if depth < 2 and rng.random() < 0.12:
             return random_pattern(rng, depth + 1, maxlen=3)
@@ -116,6 +120,7 @@ LEAVES = [_ > 0, _ < 5, _ == 3, _ != 2, _ >= -1, _ <= 7]
 
 
 def random_logex(rng, depth):
+    """A random tree of &, |, ^ and ~ over LEAVES, at most depth levels deep."""
     if depth == 0 or rng.random() < 0.2:
         return rng.choice(LEAVES)
     k = rng.random()
@@ -153,6 +158,7 @@ def binary_eval(node, value):
 
 
 def ref_repr(node):
+    """The repr a Logex tree should have, written recursively."""
     if isinstance(node, (And, Or, Xor)):
         return "(" + f" {node._symbol} ".join(ref_repr(p) for p in node._parts) + ")"
     if isinstance(node, Not):
@@ -205,6 +211,7 @@ MISSING = object()
 
 
 def random_json(rng, depth=0):
+    """Random JSON-like data: dicts, lists and scalars, at most 4 levels deep."""
     c = rng.random()
     if depth < 4 and c < 0.3:
         return {rng.choice("abcd"): random_json(rng, depth + 1) for _i in range(rng.randint(0, 4))}
@@ -214,6 +221,7 @@ def random_json(rng, depth=0):
 
 
 def ref_get(data, keys):
+    """Follow keys into data, or MISSING if a step isn't there."""
     for k in keys:
         if isinstance(data, (str, bytes)):
             return MISSING
@@ -249,6 +257,7 @@ FILTERS = [("a", operator.gt, 0), ("b", operator.eq, None), ("a", operator.ne, 5
 
 
 def ref_filter_ok(element, key, op, x):
+    """Whether element[key] exists and op(element[key], x) is true."""
     value = ref_get(element, (key,))
     if value is MISSING:
         return False
