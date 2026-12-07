@@ -46,7 +46,7 @@ ignore = [
 
 [tool.ruff.lint.per-file-ignores]
 # Tests evaluate comparisons only to check that they raise
-"test/*" = ["B015", "B018", "E501"]
+"test/*" = ["B015", "B018"]
 # Examples show expressions and their results, notebook-style
 "examples/*" = ["B015", "B018"]
 
