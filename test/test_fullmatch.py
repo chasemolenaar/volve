@@ -38,6 +38,7 @@ def test_a_reachable_spot_inside_a_skipped_stretch_is_kept():
 
 
 def random_pattern(rng):
+    """A random pattern of 1 to 7 elements, mixing values, o, ... and Logexes."""
     choices = [0, 1, 2, None, o, o, ..., ..., _ > 0, FIVE_OR_NONE, 5]
     return [rng.choice(choices) for _i in range(rng.randint(1, 7))]
 
