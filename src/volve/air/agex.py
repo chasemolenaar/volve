@@ -22,7 +22,8 @@ from collections.abc import Iterable, Mapping, Set
 from itertools import groupby
 from typing import Any
 
-from .._sequence import ATOMIC, is_sequence as _is_sequence
+from .._sequence import ATOMIC
+from .._sequence import is_sequence as _is_sequence
 from .oh import o
 
 

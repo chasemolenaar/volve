@@ -16,7 +16,6 @@ parts. That keeps long chains from hitting Python's recursion limit.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import Any
 
 
 class Logex(ABC):
