@@ -29,9 +29,6 @@ class Oh:
         # Planned in docs/oh_matching.py (o[...] building a volve object, X[o] indexing)
         raise NotImplementedError("o[...] is not implemented yet; use Agex([...]) for array patterns")
 
-    def __iter__(self):
-        raise TypeError("o cannot be unpacked; use ... inside an Agex to match a run of items")
-
     def __iter__(self) -> NoReturn:
         raise TypeError("o cannot be unpacked; use ... inside an Agex to match a run of items")
 

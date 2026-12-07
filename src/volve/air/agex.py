@@ -16,10 +16,14 @@ Strings are single values, as they are in MultiDimensional: `Agex(['a', 'b'])`
 does not match `'ab'`. Match the characters with `Agex([...]) == list(word)`.
 """
 
-from collections.abc import Mapping, Set
-from itertools import groupby
+from __future__ import annotations
 
-from .._sequence import ATOMIC, is_sequence as _is_sequence
+from collections.abc import Iterable, Mapping, Set
+from itertools import groupby
+from typing import Any
+
+from .._sequence import ATOMIC
+from .._sequence import is_sequence as _is_sequence
 from .oh import o
 
 
@@ -36,18 +40,6 @@ class Agex:
     # themselves. These make them return NotImplemented, so Python asks Agex.
     __array_ufunc__ = None
     __pandas_priority__ = 5000
-
-    def __init__(self, obj):
-        if isinstance(obj, (*ATOMIC, Mapping, Set)):
-            hint = " For the characters of a string use Agex(list('abc'))." if isinstance(obj, ATOMIC) else ""
-            raise TypeError(f"Agex takes a list of pattern items, not a {type(obj).__name__}.{hint}")
-        self.obj = list(obj)  # copy, so later changes to the caller's list don't leak in
-
-    def __call__(self, *args, **kwargs):
-        if args or kwargs:
-            raise TypeError("Agex() takes no arguments; call it with () to get a plain list")
-        # TODO: for nested Ages; Agex containing Digex
-        return list(self.obj)
 
     def __init__(self, obj: Iterable[Any]) -> None:
         if isinstance(obj, (*ATOMIC, Mapping, Set)):

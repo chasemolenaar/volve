@@ -25,7 +25,8 @@ the values of a dict, slice it first: J[:, _['score'] >= 50].
 
 import operator
 
-from .._sequence import ATOMIC, is_mapping, is_sequence as _fans_out
+from .._sequence import ATOMIC, is_mapping
+from .._sequence import is_sequence as _fans_out
 
 # TODO: Make _ be a universal lambda instance
 # lambda x: x + 2 <=> _ + 2 <=> {_: _+2}
@@ -50,7 +51,6 @@ class IndexPath:
     """
     # Defining __eq__ removes the default hash, and the examples use paths as dict keys
     __hash__ = object.__hash__
-    _plain = False  # set in __init__; the default covers paths pickled by older versions
 
     def __init__(self, path, op=None, operand=None, desc=None):
         self.path = path
