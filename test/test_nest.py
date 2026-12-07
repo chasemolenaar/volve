@@ -1,3 +1,4 @@
+"""MultiDimensional and IndexPath: keys, slices, picks, filters, missing values."""
 import pytest
 
 from volve import Indexer, IndexPath
@@ -14,6 +15,7 @@ DATA = {"a": {"b": 1}, "c": 2, "rows": ROWS}
 
 
 def names(result):
+    """The name of each row in a result."""
     return [r["name"] for r in result]
 
 
@@ -121,6 +123,7 @@ def test_deep_paths_do_not_hit_recursion_limit():
 
 @pytest.fixture(scope="module")
 def trees():
+    """The data defined in test/data/trees.py, loaded without its printing."""
     import contextlib
     import io
     import pathlib
