@@ -4,18 +4,27 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "volve"
-version = "0.0.1"
+dynamic = ["version"]  # read from volve.__version__
 dependencies = []  # numpy and pandas are optional: pip install volve[pandas]
 authors = [
   { name="Chase Molenaar", email="chasemolenaar@gmail.com" },
   { name="Ryan Rashidian", email="ryanrashidian@gmail.com" }
 ]
-description = "A comprehensive query library in Python combining techniques from SQL, Pandas, Datalog, Cypher, JSMESPath, Egison, APL, and a sprinkling of experimental research."
+description = "A comprehensive query library in Python combining techniques from SQL, Pandas, Datalog, Cypher, JMESPath, Egison, APL, and a sprinkling of experimental research."
 readme = "README.md"
 requires-python = ">=3.11"
 classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Intended Audience :: Developers",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Operating System :: OS Independent",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "Typing :: Typed",
 ]
 license = "MIT"
 license-files = ["LICEN[CS]E*"]
@@ -24,41 +33,13 @@ license-files = ["LICEN[CS]E*"]
 Homepage = "https://github.com/chasemolenaar/volve/"
 Issues = "https://github.com/chasemolenaar/volve/issues"
 
+[tool.setuptools.dynamic]
+version = { attr = "volve.__version__" }
+
 [project.optional-dependencies]
 pandas = ["numpy", "pandas"]
 test = ["pytest"]
 dev = ["volve[test]", "ruff", "mypy", "build"]
-
-[tool.ruff]
-line-length = 120
-# Notebook-style scratch files, run cell by cell; not importable modules
-extend-exclude = ["docs", "notebooks"]
-
-[tool.ruff.lint]
-select = ["E", "F", "W", "I", "B", "UP", "SIM"]
-ignore = [
-  # volve overloads ==, so these "simplifications" change meaning:
-  "SIM201",  # `not a == b` is not `a != b` for patterns
-  "SIM202",  # `not a != b` is not `a == b` either
-  "SIM300",  # `5 == pattern` is deliberate: the reflected form is what's tested
-  "B905",    # zip() without strict=; lengths are checked where it matters
-]
-
-[tool.ruff.lint.per-file-ignores]
-# Tests evaluate comparisons only to check that they raise
-"test/*" = ["B015", "B018"]
-# Examples show expressions and their results, notebook-style
-"examples/*" = ["B015", "B018"]
-
-[tool.mypy]
-files = ["src/volve"]
-python_version = "3.11"
-strict = true
-
-[[tool.mypy.overrides]]
-# FIRE (#5, #7) isn't type-annotated yet; drop this once it is
-module = ["volve.fire", "volve.fire.*"]
-ignore_errors = true
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

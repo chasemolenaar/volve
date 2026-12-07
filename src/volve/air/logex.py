@@ -5,7 +5,7 @@ Logex - Base class for Logex objects
 And   - Composite predicate for an AND of any number of Logexes (internal/branch node)
 Or    - Composite predicate for an OR  of any number of Logexes (internal/branch node)
 Xor   - Composite predicate for an XOR of any number of Logexes (true when an odd number match)
-Not   - Composite predicate for the NOT of one Logex (internal/branch node)
+Not   - Atomic    predicate for unary  NOT expression (internal/branch node)
 
 Chains of the same junction are flattened, so `a & b & c` is one And with three
 parts. That keeps long chains from hitting Python's recursion limit.
@@ -36,6 +36,14 @@ class Logex(ABC):
     @abstractmethod
     def copy(self) -> Logex:
         """Return a new node with the same parts (the parts themselves are shared)."""
+
+    def __bool__(self) -> bool:
+        raise TypeError(
+            f"The truth value of a Logex {self!r} is ambiguous. "
+            "Use `value == logex` to test a value, and `&`, `|`, `^`, `~` "
+            "instead of `and`, `or`, `not` or chained comparisons "
+            "(write `(18 < _) & (_ < 65)`, not `18 < _ < 65`)."
+        )
 
     def __bool__(self) -> bool:
         raise TypeError(
@@ -140,10 +148,6 @@ class Not(Logex):
 # overrides __call__ or __repr__ is treated as a leaf and asked directly.
 
 def _walks(node: Logex, method: str) -> bool:
-    """True if the stack walkers should expand node rather than ask it.
-
-    And, Or, Xor and Not are walked unless a subclass overrides `method`
-    ("__call__" or "__repr__"); any other Logex is a leaf."""
     cls = type(node)
     if issubclass(cls, _Junction):
         return getattr(cls, method) is getattr(_Junction, method)
@@ -152,8 +156,7 @@ def _walks(node: Logex, method: str) -> bool:
     return False
 
 
-def _children(node: Logex) -> tuple[Logex, ...]:
-    """The parts of a junction, or the one inner Logex of a Not."""
+def _children(node: Logex) -> tuple:
     return node._parts if isinstance(node, _Junction) else (node._inner,)  # type: ignore[attr-defined]
 
 
@@ -161,16 +164,12 @@ _UNSET = object()
 
 
 def _evaluate(root: Logex, value: object) -> bool:
-    """Evaluate the tree under root for value, without recursion.
-
-    Short-circuits And and Or like Python's `and` and `or`."""
     # Each frame: [node, index of the next child, running result]
-    # And starts True; Or, Xor (a parity) and Not start False
-    def start(node: Logex) -> bool:
-        return _kind(node) is And
+    def start(node):
+        return {And: True, Or: False}.get(_kind(node), 0)
 
-    stack: list[list[Any]] = [[root, 0, start(root)]]
-    returned: object = _UNSET
+    stack = [[root, 0, start(root)]]
+    returned = _UNSET
     while True:
         frame = stack[-1]
         node, kind = frame[0], _kind(frame[0])
@@ -185,11 +184,10 @@ def _evaluate(root: Logex, value: object) -> bool:
         children = _children(node)
         done = frame[1] == len(children) or (kind is And and not frame[2]) or (kind is Or and frame[2])
         if done:
-            result = bool(frame[2])
+            returned = bool(frame[2])
             stack.pop()
             if not stack:
-                return result
-            returned = result
+                return returned
             continue
         child = children[frame[1]]
         frame[1] += 1
@@ -200,7 +198,6 @@ def _evaluate(root: Logex, value: object) -> bool:
 
 
 def _kind(node: Logex) -> type:
-    """Which of And, Or, Xor or Not node is, so subclasses are handled too."""
     for kind in (And, Or, Xor, Not):
         if isinstance(node, kind):
             return kind
@@ -208,7 +205,6 @@ def _kind(node: Logex) -> type:
 
 
 def _render(root: Logex) -> str:
-    """Build the repr of the tree under root, without recursion."""
     # Post-order: render children first, then join them
     out: list[str] = []
     stack: list[tuple[Logex, bool]] = [(root, False)]

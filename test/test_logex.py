@@ -1,4 +1,3 @@
-"""Logex trees: Nom comparisons, &, |, ^, ~, flattening, repr and errors."""
 import pytest
 
 from volve import Logex, Nom, Pod

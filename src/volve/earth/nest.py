@@ -1,17 +1,14 @@
 """Nested (tree/JSON) indexing: Indexer, IndexPath, MultiDimensional.
 
-`MultiDimensional(data)` wraps nested lists and dicts so one index expression can
-walk into them. This module's `_` (an Indexer) builds paths and filters that refer
-to "the current element", which shortens self-referential code. With Pandas you
-write `df[(df['sex'] == 'M') & (df['age'] > 30)]`; here you apply the filters one
-after another: `J[:, _['sex'] == 'M', _['age'] > 30]`. (`&`, `|` and `~` between
-path filters are planned but don't exist yet.)
-
-This `_` is not the Nom `_` from volve.air: that one builds Logexes over plain
-values. Importing it under another name (`from volve.earth.nest import _ as path`)
-keeps the two apart.
-
-Examples, for JSON like the data in test/data/trees.py (more in examples/nest.py):
+Create a lambda object called with underscore _
+Used for creating small anonymous functions
+And shortening pandas code in self-referential situations
+EXAMPLES
+df[(df['sex'] == 'M') & (df['age'] > 30)] could become
+df[(_['sex'] == 'M') & (_['age'] > 30)]   # planned: & / | / ~ on paths don't exist yet
+Today, apply the filters one after another: J[:, _['sex'] == 'M', _['age'] > 30]
+Let's imagine we have a JSON object resembling
+the ones in test/data/trees.py (examples are in examples/nest.py)
 
     J = MultiDimensional(data)
     J['item', 0, 'name']                 # path; a missing key/index gives None (or `missing=`)
@@ -26,25 +23,21 @@ A filter on a single value (a dict, say) keeps or drops that value. To filter
 the values of a dict, slice it first: J[:, _['score'] >= 50].
 """
 
-from __future__ import annotations
-
 import operator
-from collections.abc import Callable, Iterable
-from typing import Any
 
-from .._sequence import ATOMIC, is_mapping
-from .._sequence import is_sequence as _fans_out
+from .._sequence import ATOMIC, is_mapping, is_sequence as _fans_out
 
 # TODO: Make _ be a universal lambda instance
 # lambda x: x + 2 <=> _ + 2 <=> {_: _+2}
 
 
 class Indexer:
-    """Builds IndexPaths: `_['a', 0]` is the path ('a', 0). Use the module's `_`."""
-
-    def __getitem__(self, path: object) -> IndexPath:
-        # X[0] => X[(0,)]
-        return IndexPath(path if isinstance(path, tuple) else (path,))
+    # Turns indices into a tuple (if not already)
+    # X[0] => X[(0,)]
+    def __getitem__(self, path):
+        if not isinstance(path, tuple):
+            path = (path,)
+        return IndexPath(path)
 
 
 class IndexPath:
@@ -59,20 +52,14 @@ class IndexPath:
     __hash__ = object.__hash__
     _plain = False  # set in __init__; the default covers paths pickled by older versions
 
-    def __init__(
-        self,
-        path: tuple[Any, ...],
-        op: Callable[[Any, Any], Any] | None = None,
-        operand: object = None,
-        desc: str | None = None,
-    ) -> None:
+    def __init__(self, path, op=None, operand=None, desc=None):
         self.path = path
         self.op = op            # op(value, operand) -> bool, or None for a plain path
         self.operand = operand  # a value, or an IndexPath resolved against the same element
         self._desc = desc
 
     @property
-    def condition(self) -> Callable[[Any], Any] | None:
+    def condition(self):
         """The filter as a one-argument function (None for a plain path).
 
         Only available when the other side is a value, not another path."""
@@ -83,7 +70,7 @@ class IndexPath:
         op, operand = self.op, self.operand
         return lambda x: op(x, operand)
 
-    def _where(self, op: Callable[[Any, Any], Any], other: object, symbol: str) -> IndexPath:
+    def _where(self, op, other, symbol):
         if self.op is not None:
             raise TypeError(f"{self!r} already has a condition; combine filters by "
                             "applying them one after another, e.g. J[:, f1, f2]")
@@ -91,47 +78,45 @@ class IndexPath:
             raise TypeError(f"Cannot compare a path with the filter {other!r}")
         return IndexPath(self.path, op, other, f"{symbol} {other!r}")
 
-    def __getitem__(self, more: object) -> IndexPath:
+    def __getitem__(self, more):
         if self.op is not None:
             raise TypeError(f"Cannot index into the filter {self!r}; index the path first")
         return IndexPath(self.path + (more if isinstance(more, tuple) else (more,)))
 
-    def __eq__(self, other: object) -> IndexPath:  # type: ignore[override]
+    def __eq__(self, other):  # type: ignore[override]
         return self._where(operator.eq, other, "==")
 
-    def __ne__(self, other: object) -> IndexPath:  # type: ignore[override]
+    def __ne__(self, other):  # type: ignore[override]
         return self._where(operator.ne, other, "!=")
 
-    def __lt__(self, other: object) -> IndexPath:
+    def __lt__(self, other):
         return self._where(operator.lt, other, "<")
 
-    def __le__(self, other: object) -> IndexPath:
+    def __le__(self, other):
         return self._where(operator.le, other, "<=")
 
-    def __gt__(self, other: object) -> IndexPath:
+    def __gt__(self, other):
         return self._where(operator.gt, other, ">")
 
-    def __ge__(self, other: object) -> IndexPath:
+    def __ge__(self, other):
         return self._where(operator.ge, other, ">=")
 
-    def contains(self, item: object) -> IndexPath:
-        """A filter that keeps elements whose value at this path contains `item`."""
+    def contains(self, item):
         return self._where(_contains, item, "contains")
 
-    def __bool__(self) -> bool:
+    def __bool__(self):
         raise TypeError(
             f"The truth value of {self!r} is ambiguous; use it inside "
             "MultiDimensional indexing, e.g. J[:, _['age'] >= 18]. "
             "For membership use _[...].contains(item), not `in`."
         )
 
-    def __repr__(self) -> str:
+    def __repr__(self):
         path = ", ".join(repr(p) for p in self.path)
         return f"_[{path}]" + (f" {self._desc}" if self._desc else "")
 
 
-def _contains(container: Any, item: object) -> bool:
-    """`item in container`, as a function a condition can store."""
+def _contains(container, item):
     return item in container
 
 
@@ -149,18 +134,19 @@ class MultiDimensional:
     Pass a sentinel to tell missing values apart from stored Nones. Filters
     never match a missing value, so `_['score'] != 50` skips rows with no score.
     """
-    def __init__(self, data: object, missing: object = None) -> None:
+    def __init__(self, data, missing=None):
         self.data = data
         self.missing = missing
 
-    def __getitem__(self, indices: object) -> Any:
-        path = indices if isinstance(indices, tuple) else (indices,)
-        return self._out(self._get(self.data, path))
+    def __getitem__(self, indices):
+        if not isinstance(indices, tuple):
+            indices = (indices,)
+        return self._out(self._get(self.data, indices))
 
-    def _out(self, result: object) -> Any:
+    def _out(self, result):
         return self.missing if result is _MISSING or result is _SKIP else result
 
-    def _get(self, data: Any, indices: tuple[Any, ...]) -> Any:
+    def _get(self, data, indices):
         # Plain keys and spliced tuples are walked in a loop (no recursion), so deep
         # paths are fine. Slices, picks and filters recurse once per operator.
         i = 0
@@ -215,14 +201,14 @@ class MultiDimensional:
         return data
 
     @staticmethod
-    def _has_key(data: object, key: object) -> bool:
+    def _has_key(data, key):
         try:
             return is_mapping(data) and key in data
         except TypeError:  # unhashable, e.g. a tuple holding a slice or a list
             return False
 
     @staticmethod
-    def _lookup(data: Any, key: object) -> Any:
+    def _lookup(data, key):
         if isinstance(data, _LEAF_TYPES):
             return _MISSING
         try:
@@ -230,13 +216,11 @@ class MultiDimensional:
         except (KeyError, IndexError, TypeError):
             return _MISSING
 
-    def _map(self, items: Iterable[Any], rest: tuple[Any, ...]) -> list[Any]:
+    def _map(self, items, rest):
         results = (self._get(item, rest) for item in items)
         return [self._out(r) for r in results if r is not _SKIP]
 
-    def _matches(self, data: Any, index_path: IndexPath) -> bool:
-        op = index_path.op
-        assert op is not None  # only filters are matched
+    def _matches(self, data, index_path):
         value = self._get(data, index_path.path)
         if value is _MISSING or value is _SKIP:
             return False
@@ -248,7 +232,7 @@ class MultiDimensional:
                 return False
         result = None
         try:
-            result = op(value, operand)
+            result = index_path.op(value, operand)
             return bool(result)
         except (KeyError, IndexError, TypeError):
             return False  # incomparable, e.g. 'a' < 5, or pandas' NA
