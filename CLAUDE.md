@@ -22,6 +22,15 @@ The maintainers review slowly and are still settling the architecture, so keep p
 - If a PR needs another unmerged PR, branch from that PR's branch (PRs to this repo target `dev`, so the earlier commits show in the diff) and start the description with "Depends on #N; only the last commit(s) are new", naming the commits.
 - Big design questions (what `_` means, strict vs lenient missing keys, and so on) go in an issue, not a PR.
 
+## Code standards
+
+Follow `CONTRIBUTING.md` (#9). In practice:
+- Every module, class and top-level function has a docstring, private helpers and test helpers included. Test functions can rely on descriptive names instead. A function longer than 10 lines needs a docstring or comments.
+- Comments say what is happening and why; clear code shows how.
+- Every parameter and return value in `src/` has a type hint (`mypy --strict` checks this). Anything user-facing must be fully explicit.
+- Aim for 80 columns or fewer, and never go over 120 (ruff enforces 120).
+- AI-written code: the person who opens the PR must audit, test and understand every line. Before opening a PR or pushing to one, show the user the diff, explain any line that isn't obvious, and wait for them to confirm they've reviewed it. Small PRs keep that review possible.
+
 ## Architecture: the "elements"
 
 `docs/specs.py` sets out the organizing idea: four "elemental" query approaches, each meant to become a subpackage, all interoperating:
