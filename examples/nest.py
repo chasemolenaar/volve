@@ -1,3 +1,4 @@
+"""Examples of MultiDimensional queries on the data in test/data/trees.py."""
 #%%
 # Examples for volve/earth/nest.py
 # Run from the repository root: PYTHONPATH=src python examples/nest.py

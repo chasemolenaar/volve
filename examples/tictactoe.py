@@ -29,6 +29,7 @@ from volve import Agex, MultiDimensional
 
 
 def winner(board):
+    """The player with three in a row on a 3x3 board, or None."""
     B = MultiDimensional(board)
     lines = [*board, *(B[:, c] for c in range(3)),
              [board[i][i] for i in range(3)], [board[i][2 - i] for i in range(3)]]
@@ -42,6 +43,7 @@ print(winner([['x', 'x', '-'], ['x', '-', 'o'], ['x', 'o', 'x']]))  # x
 #%%
 
 class Custom:
+    """A row pattern that records the rows it has been compared with."""
     def __init__(self, pattern):
         self.pattern = pattern
         self._seen_rows = []

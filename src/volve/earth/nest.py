@@ -132,6 +132,7 @@ class IndexPath:
 
 
 def _contains(container: Any, item: object) -> bool:
+    """`item in container`, as a function a condition can store."""
     return item in container
 
 

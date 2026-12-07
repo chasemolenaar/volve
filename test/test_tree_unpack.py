@@ -1,3 +1,4 @@
+"""Tree unpacking: [*+tree] paths, [*-tree] leaves, and how they line up."""
 import contextlib
 import importlib
 import io
@@ -33,6 +34,7 @@ def rebuild(paths, leaves):
 
 
 def random_tree(rng, depth=0):
+    """A random nested mix of lists, dicts and leaves, at most 4 levels deep."""
     kind = rng.random()
     if depth > 3 or kind < 0.3:
         return rng.choice([0, 1, "s", None, [], {}])
