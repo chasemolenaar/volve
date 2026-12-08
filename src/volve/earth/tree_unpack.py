@@ -45,6 +45,25 @@ def _children(node):
 
 _EXIT = object()  # marks leaving a container, so cycles can be detected
 
+_TUPLE_DEPTH = 64  # below this depth, paths are linked lists instead of tuples
+
+def _child_path(path: Any, key: object) -> Any:
+    """The path one step down. Shallow paths are tuples, which are cheapest to
+    extend; past _TUPLE_DEPTH a path is a [key, parent_path] list, so very deep
+    data doesn't copy an ever longer tuple at each level (O(depth**2))."""
+    if type(path) is tuple and len(path) < _TUPLE_DEPTH:
+        return path + (key,)
+    return [key, path]
+
+def _path(path: Any) -> tuple[Any, ...]:
+    """A path from _child_path as a plain tuple."""
+    keys = []
+    while type(path) is list:
+        keys.append(path[0])
+        path = path[1]
+    base: tuple[Any, ...] = path
+    return base + tuple(reversed(keys)) if keys else base
+
 def _walk(data, prev=()):
     """Yield (path, leaf) in depth-first order without recursion.
 
@@ -59,13 +78,13 @@ def _walk(data, prev=()):
             continue
         children = _children(node)
         if children is None:
-            yield path, node
+            yield _path(path), node
             continue
         if id(node) in open_ids:
-            raise ValueError(f"The tree contains itself at path {path!r}, so it has infinitely many paths")
+            raise ValueError(f"The tree contains itself at path {_path(path)!r}, so it has infinitely many paths")
         open_ids.add(id(node))
         stack.append((_EXIT, id(node)))
-        stack.extend((path + (key,), child) for key, child in reversed(children))
+        stack.extend((_child_path(path, key), child) for key, child in reversed(children))
 
 def star_plus(data, prev=None):
     return [path for path, _leaf in _walk(data, prev or ())]
