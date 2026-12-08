@@ -9,6 +9,8 @@ operator and operand.
 """
 
 import operator
+import reprlib
+from decimal import InvalidOperation
 
 from .logex import Logex
 from .pod import Pod
@@ -25,9 +27,12 @@ class NomPod(Pod):
     It behaves like a Pod. The `op` and `operand` attributes let other code
     (FIRE, in #5) read the comparison instead of only being able to call it.
     A value that can't be compared (e.g. 'a' < 5), or a missing one such as
-    pandas' NA, does not match. Only these
-    built-in comparisons hide TypeError: errors in a hand-written Pod
-    closure still propagate.
+    pandas' NA, does not match. So does a Decimal NaN, whose ordering comparisons
+    raise InvalidOperation. Only these built-in comparisons hide those errors:
+    errors in a hand-written Pod closure still propagate.
+
+    A comparison that gives a whole array (`_ > 0` on a numpy array) has no
+    single answer, so it raises a TypeError that says what to use instead.
     """
     def __init__(self, op: str, operand: object) -> None:
         if isinstance(operand, (Nom, Logex)):
@@ -36,11 +41,22 @@ class NomPod(Pod):
 
         def clo(value):
             try:
-                # bool() inside the try: pandas' NA raises TypeError when asked
-                # for a truth value, and a missing value is no match
-                return bool(compare(value, operand))
-            except TypeError:
+                result = compare(value, operand)
+            except (TypeError, InvalidOperation):  # e.g. 'a' < 5, Decimal('NaN') < 1
                 return False
+            try:
+                return bool(result)
+            except TypeError:  # pandas' NA has no truth value: a missing value is no match
+                return False
+            except ValueError:
+                if not hasattr(result, "__len__"):
+                    raise
+                # An array or Series compared item by item: all items? any? Don't guess.
+                raise TypeError(
+                    f"_ {op} {reprlib.repr(operand)} on {reprlib.repr(value)} gave one answer per "
+                    "item, not a single True or False. Match items one by one with Agex([...]), "
+                    "or say what you mean with a Pod, e.g. Pod(lambda a: (a > 0).all(), 'all > 0')."
+                ) from None
 
         super().__init__(clo, f"_ {op} {operand!r}")
         self.op, self.operand = op, operand
