@@ -153,8 +153,10 @@ class MultiDimensional:
         while i < len(indices):
             if data is _MISSING or data is _SKIP:
                 return data
-            head, rest = indices[i], indices[i + 1:]
+            head = indices[i]
             i += 1
+            # Only slices, picks and spliced tuples need the rest of the path. Copying it on
+            # every step would make a path of n plain keys cost O(n**2).
 
             # Slice: fan out over list items (a mapping is sliced over its values, in order)
             if isinstance(head, slice):
@@ -164,7 +166,7 @@ class MultiDimensional:
                     items = list(data)  # by position, also for arrays and Series
                 else:
                     return _MISSING
-                return self._map(items[head], rest)
+                return self._map(items[head], indices[i:])
 
             # List of keys/indices: parallel picks; a tuple is a deep path
             if isinstance(head, list):
@@ -174,6 +176,7 @@ class MultiDimensional:
                             f"The filter {h!r} can't be one of several parallel picks, because "
                             "picks keep their positions. Filter first, then pick: "
                             "J[:, _['b'] > 2, ['a', 'b']]")
+                rest = indices[i:]
                 return [self._out(self._get(data, (h if isinstance(h, tuple) else (h,)) + rest))
                         for h in head]
 
@@ -184,7 +187,7 @@ class MultiDimensional:
                     continue
                 # Filter on a list: keep matching elements
                 if _fans_out(data):
-                    return self._map([x for x in data if self._matches(x, head)], rest)
+                    return self._map([x for x in data if self._matches(x, head)], indices[i:])
                 # Filter on a single value: keep it or drop it
                 if not self._matches(data, head):
                     return _SKIP
@@ -193,7 +196,7 @@ class MultiDimensional:
             # A tuple inside the path is part of the path, unless it is itself a key:
             # J[('a', 'b'), 'c'] is J['a', 'b', 'c']
             if isinstance(head, tuple) and not self._has_key(data, head):
-                indices, i = head + rest, 0
+                indices, i = head + indices[i:], 0
                 continue
 
             # Single key or index
