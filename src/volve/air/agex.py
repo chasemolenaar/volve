@@ -48,7 +48,17 @@ def _matcher(pattern: object) -> Callable[[object], bool]:
         return match_sequence
 
     def match_value(item: object) -> bool:
-        return bool(pattern == item)
+        result = pattern == item  # errors from a Logex pattern propagate
+        try:
+            return bool(result)
+        except TypeError:  # pandas' NA: a missing value is no match
+            return False
+        except ValueError:
+            # An array or Series compares item by item and has no single truth value.
+            # A plain value never equals a whole container: `1 == [1, 2]` is False.
+            if hasattr(result, "__len__"):
+                return False
+            raise
     return match_value
 
 
