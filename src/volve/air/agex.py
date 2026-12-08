@@ -85,10 +85,7 @@ class Agex:
             pieces.insert(0, [])
         if self.obj[-1] is ...:
             pieces.append([])
-        return pieces
 
-    def _match_wild(self, other: list[Any]) -> AgexResult:
-        pieces = self._pieces()
         head, *middle, tail = pieces
         n = len(other)
         if sum(map(len, pieces)) > n:
