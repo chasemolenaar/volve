@@ -67,6 +67,27 @@ def test_incomparable_value_does_not_match():
     assert "a" == ~(_ < 5)
 
 
+def test_decimal_nan_does_not_match():
+    from decimal import Decimal
+
+    # Ordering a Decimal NaN raises InvalidOperation; like 'a' < 5 it is no match
+    nan = Decimal("NaN")
+    for pattern in (_ < 1, _ <= 1, _ > 1, _ >= 1, _ == 1):
+        assert not (nan == pattern)
+    assert nan == (_ != 1)
+    assert nan == ~(_ < 1)
+    assert Decimal("2.5") == (_ > 1)  # ordinary Decimals still compare
+
+
+def test_errors_other_than_incomparable_still_propagate_from_noms():
+    class Exploding:
+        def __lt__(self, other):
+            raise ZeroDivisionError("boom")
+
+    with pytest.raises(ZeroDivisionError):
+        Exploding() == (_ < 1)
+
+
 def test_membership_and_hashing():
     assert 5 in [_ > 3]
     assert 1 not in [_ > 3]

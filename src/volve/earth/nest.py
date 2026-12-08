@@ -24,6 +24,7 @@ the values of a dict, slice it first: J[:, _['score'] >= 50].
 """
 
 import operator
+from decimal import InvalidOperation
 
 from .._sequence import ATOMIC, is_mapping
 from .._sequence import is_sequence as _fans_out
@@ -234,8 +235,8 @@ class MultiDimensional:
         try:
             result = index_path.op(value, operand)
             return bool(result)
-        except (KeyError, IndexError, TypeError):
-            return False  # incomparable, e.g. 'a' < 5, or pandas' NA
+        except (KeyError, IndexError, TypeError, InvalidOperation):
+            return False  # incomparable, e.g. 'a' < 5, pandas' NA or Decimal('NaN') < 1
         except ValueError:
             if not hasattr(result, "__len__"):
                 raise
