@@ -94,6 +94,11 @@ class MultiDimensional:
                 return self._recursive_getitem(sub_result, tuple(tail))
             except Exception:
                 return None
+        # A nested tuple is part of the path, unless it is itself a key
+        # X[('a', 'b'), 'c'] => X['a', 'b', 'c']
+        elif isinstance(head, tuple) and not self._has_key(data, head):
+            return self._recursive_getitem(data, (*head, *tail))
+
         # Handle single index
         else:
             try:
@@ -105,6 +110,14 @@ class MultiDimensional:
                     return None
             except Exception:
                 return None
+    @staticmethod
+    def _has_key(data: object, key: object) -> bool:
+        """Whether data is a dict with this key; False for an unhashable key."""
+        try:
+            return isinstance(data, dict) and key in data
+        except TypeError:  # Unhashable, e.g. a path containing a list
+            return False
+
     def _evaluate_index(self, data, head, tail):
         try:
             if isinstance(head, IndexPath):

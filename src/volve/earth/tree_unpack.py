@@ -3,7 +3,9 @@
 *+ Path Unpacking Operator (Explore)
 *- Leaf Unpacking Operator (Extract)
 
-data[*+data] === [*-data]
+data[[*+data]] === [*-data]
+
+An empty dict or list is a leaf, like a scalar.
 """
 #%%
 class Tree:
@@ -22,15 +24,15 @@ class MinusTree(Tree):
 def star_plus(data, prev=None):
     if prev is None: prev = []
     match data:
-        case dict(): return [result for key,   value in data.items()    for result in star_plus(value, [*prev, key])]
-        case list(): return [result for index, value in enumerate(data) for result in star_plus(value, [*prev, index])]
-        case _:      return [tuple(prev)]
+        case dict() if data: return [result for key,   value in data.items()    for result in star_plus(value, [*prev, key])]
+        case list() if data: return [result for index, value in enumerate(data) for result in star_plus(value, [*prev, index])]
+        case _:              return [tuple(prev)]
 
 def star_minus(data):
     match data:
-        case dict(): return [result for key,   value in data.items()    for result in star_minus(value)]
-        case list(): return [result for index, value in enumerate(data) for result in star_minus(value)]
-        case _:      return [data]
+        case dict() if data: return [result for key,   value in data.items()    for result in star_minus(value)]
+        case list() if data: return [result for index, value in enumerate(data) for result in star_minus(value)]
+        case _:              return [data]
 
 tree = Tree({"hello": [{"x": 10, "y": 11, "z": 12}, {"a": 2, "b": 3}], "goodbye": {"wahooo": [19, 11], "yipeee": [0, 1, 2]}})
 print([*+tree])  # Returns all paths in the tree
