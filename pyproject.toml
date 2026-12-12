@@ -25,4 +25,13 @@ Issues = "https://github.com/chasemolenaar/volve/issues"
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
+testpaths = ["test"]  # not mutants/, which mutmut fills with copies
+
+[tool.mutmut]
+# Opt-in: `mutmut run` (see the PR); not part of the test suite or CI
+source_paths = ["src/volve/"]
+# Notebook-style scratch files, not importable (regex.py imports a missing package)
+do_not_mutate = ["src/volve/air/regex.py", "src/volve/air/_keyword_bool.py"]
+also_copy = ["examples/"]  # test_fixes.py runs examples/nest.py
+pytest_add_cli_args_test_selection = ["test/"]
 
