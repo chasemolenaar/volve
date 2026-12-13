@@ -104,3 +104,77 @@ def test_deeply_nested_tuples_in_a_path():
     for _i in range(5000):
         nested = (nested,)
     assert MultiDimensional({"a": 1})[nested] == 1
+
+
+# --- values with no single truth value (arrays, pandas' NA), without numpy --
+
+class _Elementwise:
+    """Stands in for a numpy array: it compares item by item, and asking the
+    result for one truth value raises ValueError, as numpy does."""
+
+    def __init__(self, *items):
+        self.items = items
+
+    def __len__(self):
+        return len(self.items)
+
+    def __getitem__(self, i):
+        return self.items[i]
+
+    def _compare(self, other, op):
+        """One result per item, as an array's comparisons give."""
+        return _Elementwise(*(op(x, other) for x in self.items))
+
+    def __eq__(self, other):
+        return self._compare(other, lambda x, y: x == y)
+
+    def __gt__(self, other):
+        return self._compare(other, lambda x, y: x > y)
+
+    def __bool__(self):
+        raise ValueError("The truth value of an array with more than one element is ambiguous")
+
+    __hash__ = None
+
+
+class _NoTruth:
+    """Stands in for pandas' NA: every comparison gives itself, which has no truth value."""
+
+    def __eq__(self, other):
+        return self
+
+    def __bool__(self):
+        raise TypeError("boolean value of NA is ambiguous")
+
+    __hash__ = None
+
+
+def test_a_plain_value_never_matches_a_whole_array_like_item():
+    rows = _Elementwise(_Elementwise(1, 2), _Elementwise(3, 4))
+    result = Agex([1, 2]) == rows
+    assert result.fits and result() == [False, False]  # as with lists: 1 == [1, 2] is False
+    assert (Agex([1, ...]) == [_Elementwise(1, 2), 5])() == [False, True]
+
+
+def test_a_missing_value_like_pandas_na_does_not_match_a_plain_value():
+    assert (Agex([1, o]) == [_NoTruth(), 2])() == [False, True]
+
+
+def test_a_nom_comparison_that_gives_one_answer_per_item_explains_itself():
+    with pytest.raises(TypeError, match="one answer per item"):
+        (_ > 0) == _Elementwise(1, 2)
+    # With the array on the left, it compares item by item itself, as numpy does
+    assert [bool(r) for r in (_Elementwise(1, 2) == (_ > 1)).items] == [False, True]
+    with pytest.raises(TypeError, match="Agex"):
+        (Agex([_ > 0]) == [_Elementwise(1, 2)])()
+    # A list, by contrast, just can't be compared with a number: no match
+    assert not ([1, 2] == (_ > 0))
+
+
+def test_errors_raised_while_comparing_still_propagate():
+    class Broken:
+        def __eq__(self, other):
+            raise ZeroDivisionError("boom")
+
+    with pytest.raises(ZeroDivisionError):
+        Agex([Broken()]) == [1]

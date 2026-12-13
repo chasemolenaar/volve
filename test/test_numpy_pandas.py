@@ -88,3 +88,27 @@ def test_zero_dimensional_arrays_are_single_values():
 
 def test_a_dataframe_is_a_single_value_to_agex():
     assert (Agex(["a", ...]) == pd.DataFrame({"a": [1]})).fits is False
+
+
+# --- arrays and Series inside the items -------------------------------------
+
+def test_a_plain_value_does_not_match_an_array_or_series_item():
+    assert (Agex([1, 2]) == np.array([[1, 2], [3, 4]]))() == [False, False]
+    assert (Agex([1, 2]) == [[1, 2], [3, 4]])() == [False, False]  # the same answer as lists
+    assert (Agex([1, o]) == [pd.Series([1, 2]), 5])() == [False, True]
+    assert bool(Agex([[1, o], [3, ...]]) == np.array([[1, 2], [3, 4]]))  # nested patterns still match
+
+
+def test_pandas_na_inside_the_items_is_no_match():
+    assert (Agex([1, o]) == [pd.NA, 2])() == [False, True]
+    assert (Agex([1, ...]) == pd.Series([pd.NA, 2], dtype="object"))() == [False, True]
+
+
+def test_a_nom_comparison_on_a_whole_array_raises_a_clear_error():
+    for check in (lambda: (_ > 0)(np.array([1, 2])),
+                  lambda: 3 == (_ == np.array([1, 2])),
+                  lambda: (Agex([_ > 0]) == [np.array([1, 2])])()):
+        with pytest.raises(TypeError, match="one answer per item"):
+            check()
+    assert (np.array([1, 2]) == (_ > 1)).tolist() == [False, True]  # numpy applies it per item
+    assert (_ > 0)(np.array(5))  # a 0-d array is a single value
