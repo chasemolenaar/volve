@@ -9,6 +9,7 @@ operator and operand.
 """
 
 import operator
+from decimal import InvalidOperation
 
 from .logex import Logex
 from .pod import Pod
@@ -25,9 +26,9 @@ class NomPod(Pod):
     It behaves like a Pod. The `op` and `operand` attributes let other code
     (FIRE, in #5) read the comparison instead of only being able to call it.
     A value that can't be compared (e.g. 'a' < 5), or a missing one such as
-    pandas' NA, does not match. Only these
-    built-in comparisons hide TypeError: errors in a hand-written Pod
-    closure still propagate.
+    pandas' NA, does not match. So does a Decimal NaN, whose ordering comparisons
+    raise InvalidOperation. Only these built-in comparisons hide those errors:
+    errors in a hand-written Pod closure still propagate.
     """
     def __init__(self, op: str, operand: object) -> None:
         if isinstance(operand, (Nom, Logex)):
@@ -39,7 +40,7 @@ class NomPod(Pod):
                 # bool() inside the try: pandas' NA raises TypeError when asked
                 # for a truth value, and a missing value is no match
                 return bool(compare(value, operand))
-            except TypeError:
+            except (TypeError, InvalidOperation):  # e.g. 'a' < 5, Decimal('NaN') < 1
                 return False
 
         super().__init__(clo, f"_ {op} {operand!r}")

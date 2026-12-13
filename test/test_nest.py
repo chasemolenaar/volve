@@ -219,3 +219,16 @@ def test_filters_apply_one_after_another():
     M = MultiDimensional(people)
     assert M[:, _["sex"] == "M", _["age"] > 30] == [{"sex": "M", "age": 40}]
     assert M[_["sex"] == "M", _["age"] > 30] == [{"sex": "M", "age": 40}]
+
+
+def test_a_decimal_nan_does_not_match_a_filter():
+    from decimal import Decimal
+
+    rows = [{"v": Decimal("NaN")}, {"v": Decimal("5")}, {"v": Decimal("0.5")}]
+    J = MultiDimensional(rows)
+    assert J[:, _["v"] < 1] == [{"v": Decimal("0.5")}]
+    assert J[:, _["v"] > 1] == [{"v": Decimal("5")}]
+    assert len(J[:, _["v"] != 1]) == 3  # != on a NaN is a plain True, not an error
+    # Path against path, with the NaN on either side
+    pairs = MultiDimensional([{"a": Decimal("NaN"), "b": 1}, {"a": 2, "b": Decimal("NaN")}, {"a": 2, "b": 1}])
+    assert pairs[:, _["a"] > _["b"]] == [{"a": 2, "b": 1}]
