@@ -9,7 +9,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Build / test
 
 - Packaging: `pyproject.toml` (src layout, setuptools backend). Build with `python -m build`; `dist/` and `*.egg-info/` are ignored. No runtime dependencies: numpy/pandas are the optional `pandas` extra. `pip install -e .[dev]` adds pytest, ruff, mypy and build.
-- Tests: pytest, configured in `pyproject.toml` (`testpaths = test`, `pythonpath = src`, so no install is needed). Run all with `python -m pytest`; one test with `python -m pytest test/test_agexes.py::test_all`. `test/test_examples.py` runs every file in `examples/`, so examples must keep running (`examples/nest.py` without `space_services.json`). `mypy src/volve` is clean; CI is proposed in #10; there is no ruff config yet.
+- Tests: pytest, configured in `pyproject.toml` (`testpaths = test`, `pythonpath = src`, so no install is needed). Run all with `python -m pytest`; one test with `python -m pytest test/test_agexes.py::test_all`. `test/test_examples.py` runs every file in `examples/`, so examples must keep running (`examples/nest.py` without `space_services.json`). `ruff check .` and `mypy` are clean, configured in `pyproject.toml` (mypy isn't strict yet). CI runs `tests.yml` and `lint.yml` on pull requests and on pushes to `main` and `dev`.
 - Notebook-style scratch files with `#%%` cells are meant to be run interactively (VS Code / Jupyter). They are not importable modules: `docs/*.py` and `notebooks/*.py` (`regex.py`, `keyword_bool.py`, which still use `eval`). Keep scratch code out of `src/`, which is what ships.
 - Python 3.14 defers annotation evaluation, so it won't catch forward-reference errors that 3.11–3.13 raise. Use `from __future__ import annotations` in modules with self-referencing type hints.
 
@@ -27,7 +27,7 @@ The maintainers review slowly and are still settling the architecture, so keep p
 Follow `CONTRIBUTING.md` (#9). In practice:
 - Every module, class and top-level function has a docstring, private helpers and test helpers included. Test functions can rely on descriptive names instead. A function longer than 10 lines needs a docstring or comments.
 - Comments say what is happening and why; clear code shows how.
-- Every parameter and return value in `src/` has a type hint (`mypy --strict` checks this). Anything user-facing must be fully explicit.
+- Every parameter and return value in `src/` has a type hint. mypy isn't strict yet, so it won't flag a missing one: check by hand. Anything user-facing must be fully explicit.
 - Aim for 80 columns or fewer, and never go over 120 (ruff enforces 120).
 - AI-written code: the person who opens the PR must audit, test and understand every line. Small PRs keep that review possible.
 
@@ -78,4 +78,4 @@ Key convention: **`==` means "pattern matches", not object equality** (use `is` 
 `src/volve/__init__.py` exports `Agex`, `AgexResult`, `Indexer`, `IndexPath`, `Logex`, `MultiDimensional`, `Nom`, `o`, `Oh`, `Pod`, `Tree`. Keep the imports and `__all__` in sync when adding exports. `src/volve/volve.py` holds an empty placeholder `volve` class.
 
 ## Docs
-`docs/specs.py` (spec and glossary: Plock, Nom, Gex, Logex, Agex, etc.), `docs/air_doc.py` (Gex semantics), `docs/oh_matching.py`, `docs/history.py`, `docs/REVIEW.md` (code review: design decisions, open improvements and questions), and `docs/ideas.py` (a large ideation dump) are prose and pseudo-code saved as `.py` files. They are not executable. Read the glossary in `specs.py` before naming new concepts.
+`docs/specs.py` (spec and glossary: Plock, Nom, Gex, Logex, Agex, etc.), `docs/air_doc.py` (Gex semantics), `docs/oh_matching.py`, `docs/history.py`, and `docs/ideas.py` (a large ideation dump) are prose and pseudo-code saved as `.py` files. They are not executable. Read the glossary in `specs.py` before naming new concepts.
