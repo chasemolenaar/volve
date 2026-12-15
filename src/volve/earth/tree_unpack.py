@@ -3,7 +3,9 @@
 *+ Path Unpacking Operator (Explore)
 *- Leaf Unpacking Operator (Extract)
 
-data[*+data] === [*-data]
+data[[*+data]] === [*-data]
+
+An empty dict or list is a leaf, like a scalar.
 """
 #%%
 class Tree:
@@ -22,12 +24,14 @@ class MinusTree(Tree):
 def star_plus(data, prev=None):
     if prev is None: prev = []
     match data:
+        case dict() | list() if len(data) == 0: return [tuple(prev)]  # an empty dict or list is a leaf
         case dict(): return [result for key,   value in data.items()    for result in star_plus(value, [*prev, key])]
         case list(): return [result for index, value in enumerate(data) for result in star_plus(value, [*prev, index])]
         case _:      return [tuple(prev)]
 
 def star_minus(data):
     match data:
+        case dict() | list() if len(data) == 0: return [data]  # an empty dict or list is a leaf
         case dict(): return [result for key,   value in data.items()    for result in star_minus(value)]
         case list(): return [result for index, value in enumerate(data) for result in star_minus(value)]
         case _:      return [data]
